@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
+import { Loading03Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { createClient } from '@/utils/SupabaseClient'
 
 // ============================================================
@@ -86,14 +88,6 @@ export default function LoginModule({
     }
   }, [cooldown])
 
-  // Auto-send OTP if email is pre-filled and locked
-  useEffect(() => {
-    if (emailLocked && prefillEmail && EMAIL_REGEX.test(prefillEmail)) {
-      handleSendOtp(prefillEmail)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
   const handleSendOtp = useCallback(async (targetEmail?: string) => {
     const addr = (targetEmail ?? email).trim()
     setErrorMsg('')
@@ -110,7 +104,6 @@ export default function LoginModule({
         email: addr,
         options: {
           shouldCreateUser: true,
-          // Removed the account_type injection here to support standard direct login
         },
       })
       if (error) {
@@ -128,6 +121,35 @@ export default function LoginModule({
       setLoading(false)
     }
   }, [email, cooldown, loading, supabase])
+
+  // Auto-send OTP if email is pre-filled and locked
+  useEffect(() => {
+    if (!emailLocked || !prefillEmail || !EMAIL_REGEX.test(prefillEmail)) return
+    let cancelled = false
+
+    supabase.auth
+      .signInWithOtp({
+        email: prefillEmail.trim(),
+        options: { shouldCreateUser: true },
+      })
+      .then(({ error }) => {
+        if (cancelled) return
+        if (error) {
+          setErrorMsg(mapSendError(error))
+          return
+        }
+        setCooldown(RESEND_COOLDOWN_SEC)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setErrorMsg('Network error. Please check your connection and try again.')
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [emailLocked, prefillEmail, supabase])
 
   const handleVerifyOtp = useCallback(async () => {
     const code = otp.join('')
@@ -265,9 +287,14 @@ export default function LoginModule({
               type="button"
               disabled={loading || !EMAIL_REGEX.test(email.trim())}
               onClick={() => handleSendOtp()}
-              className="flex w-full justify-center rounded-lg bg-zinc-900 px-4 py-3 font-general text-sm font-semibold text-white shadow-sm transition-colors hover:bg-zinc-800 disabled:bg-zinc-300 disabled:text-zinc-500 disabled:cursor-not-allowed"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-neutral-950 px-4 py-3 font-general text-sm font-semibold text-white transition-colors hover:bg-neutral-800 disabled:bg-neutral-200 disabled:text-neutral-400 disabled:cursor-not-allowed cursor-pointer"
             >
-              {loading ? 'Sending code…' : (labels.sendButton ?? 'Send verification code')}
+              {loading && (
+                <HugeiconsIcon icon={Loading03Icon} size={16} className="animate-spin" />
+              )}
+              <span>
+                {loading ? 'Sending code…' : (labels.sendButton ?? 'Send verification code')}
+              </span>
             </button>
           </div>
         </div>
@@ -305,9 +332,14 @@ export default function LoginModule({
               type="button"
               disabled={loading || !isOtpComplete || verifyAttempts >= MAX_VERIFY_ATTEMPTS}
               onClick={handleVerifyOtp}
-              className="flex w-full justify-center rounded-lg bg-zinc-900 px-4 py-3 font-general text-sm font-semibold text-white shadow-sm transition-colors hover:bg-zinc-800 disabled:bg-zinc-300 disabled:text-zinc-500 disabled:cursor-not-allowed"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-neutral-950 px-4 py-3 font-general text-sm font-semibold text-white transition-colors hover:bg-neutral-800 disabled:bg-neutral-200 disabled:text-neutral-400 disabled:cursor-not-allowed cursor-pointer"
             >
-              {loading ? 'Verifying…' : (labels.verifyButton ?? 'Verify & sign in')}
+              {loading && (
+                <HugeiconsIcon icon={Loading03Icon} size={16} className="animate-spin" />
+              )}
+              <span>
+                {loading ? 'Verifying…' : (labels.verifyButton ?? 'Verify & sign in')}
+              </span>
             </button>
           </div>
 

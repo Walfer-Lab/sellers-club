@@ -1,0 +1,15 @@
+<svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="80" cy="104" rx="50" ry="7" fill="#F4F4F5"/>
+  <!-- Back card -->
+  <rect x="26" y="28" width="88" height="58" rx="10" fill="#FFFFFF" stroke="#18181B" stroke-width="1.9"/>
+  <path d="M26 44H114" stroke="#18181B" stroke-width="1.8"/>
+  <path d="M36 58H68M36 68H56" stroke="#D4D4D8" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Foreground UPI card -->
+  <rect x="52" y="40" width="84" height="56" rx="10" fill="#FFFFFF" stroke="#18181B" stroke-width="2.1"/>
+  <circle cx="72" cy="64" r="10" fill="#FAFAFA" stroke="#18181B" stroke-width="1.8"/>
+  <path d="M68 64H76M72 60V68" stroke="#18181B" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M90 58H122M90 67H116M90 76H108" stroke="#18181B" stroke-width="1.9" stroke-linecap="round"/>
+  <circle cx="122" cy="84" r="5" fill="#18181B"/>
+  <path d="M120 84L121.5 85.5L124.5 82.5" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

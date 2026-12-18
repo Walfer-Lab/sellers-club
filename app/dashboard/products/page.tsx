@@ -1,108 +1,104 @@
 import type { Metadata } from 'next'
-import { createClient } from '@/utils/SupabaseServer'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
-import { PackageIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
-import SearchBar from '@/components/Products/SearchBar';
-import ProductCardView from '@/components/Products/ProductCardView';
+import ProductsTableClient, {
+  type SellerProductRow,
+} from '@/components/Products/ProductsTableClient'
+import { getCachedSellerContext } from '@/utils/sellerServer'
 
 export const metadata: Metadata = {
   title: 'Products | Sellers Club',
-  description: 'Manage all your digital products, update pricing, and toggle product live status on Sellers Club.',
+  description:
+    'Manage all your digital products, update pricing, and toggle product live status on Sellers Club.',
 }
 
 export const dynamic = 'force-dynamic'
 
 interface ProductsPageProps {
-  searchParams: Promise<{ q?: string; view?: string }>;
+  searchParams: Promise<{
+    q?: string
+    status?: string
+    sort?: string
+    page?: string
+    perPage?: string
+  }>
 }
 
 export default async function ProductsPage(props: ProductsPageProps) {
-  const searchParams = await props.searchParams;
-  const view = searchParams?.view || "grid";
-  const searchQuery = searchParams?.q || "";
+  const searchParams = await props.searchParams
+  const searchQuery = (searchParams?.q || '').trim()
+  const statusParam: 'all' | 'live' | 'draft' =
+    searchParams?.status === 'live' || searchParams?.status === 'draft'
+      ? searchParams.status
+      : 'all'
+  const sortParam: 'newest' | 'name_asc' | 'price_asc' | 'price_desc' =
+    searchParams?.sort === 'name_asc' ||
+    searchParams?.sort === 'price_asc' ||
+    searchParams?.sort === 'price_desc'
+      ? searchParams.sort
+      : 'newest'
+  const perPage = [6, 10, 20].includes(Number(searchParams?.perPage))
+    ? Number(searchParams?.perPage)
+    : 8
+  const currentPage = Math.max(1, Number(searchParams?.page) || 1)
+  const from = (currentPage - 1) * perPage
+  const to = from + perPage - 1
 
-  const supabase = await createClient()
-
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) {
+  const { supabase, user } = await getCachedSellerContext()
+  if (!user) {
     redirect('/login')
   }
 
   let query = supabase
     .from('products')
-    .select('*')
+    .select(
+      'id, title, category, price, discount, is_live, image_urls, asset_url, views, created_at',
+      { count: 'exact' }
+    )
     .eq('seller_id', user.id)
-    .order('created_at', { ascending: false });
 
   if (searchQuery) {
-    query = query.textSearch('fts', searchQuery, { type: 'websearch' });
+    query = query.ilike('title', `%${searchQuery}%`)
+  }
+  if (statusParam === 'live') {
+    query = query.eq('is_live', true)
+  } else if (statusParam === 'draft') {
+    query = query.eq('is_live', false)
   }
 
-  const { data: products, error: productsError } = await query;
-
-  if (productsError) {
-    console.error('Failed to load products:', productsError)
+  if (sortParam === 'name_asc') {
+    query = query.order('title', { ascending: true })
+  } else if (sortParam === 'price_asc') {
+    query = query.order('price', { ascending: true })
+  } else if (sortParam === 'price_desc') {
+    query = query.order('price', { ascending: false })
+  } else {
+    query = query.order('created_at', { ascending: false })
   }
+
+  const { data: products, count } = await query.range(from, to)
+
+  const rows: SellerProductRow[] = (products ?? []).map((p) => ({
+    id: String(p.id),
+    title: String(p.title ?? 'Untitled'),
+    category: p.category ?? null,
+    price: Number(p.price ?? 0),
+    discount: Number(p.discount ?? 0),
+    is_live: Boolean(p.is_live),
+    image_urls: Array.isArray(p.image_urls) ? (p.image_urls as string[]) : null,
+    asset_url: p.asset_url ?? null,
+    views: Number(p.views ?? 0),
+    created_at: String(p.created_at),
+  }))
 
   return (
-    <div className="font-general text-gray-900">
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-8">
-
-        <SearchBar />
-
-        {/* Products Display */}
-        <section className="rounded-xl overflow-hidden">
-          {(!products || products.length === 0) ? (
-            // EMPTY STATE
-            <div className="text-center py-14 px-4 bg-gray-100/60 border-2 border-dashed border-gray-300 rounded-xl">
-              <div className="mx-auto flex items-center justify-center mb-4 text-gray-400">
-                <HugeiconsIcon icon={PackageIcon} size={60} />
-              </div>
-              <h3 className="font-general text-md font-semibold text-gray-900 mb-1">
-                No products found
-              </h3>
-              <p className="text-gray-500 text-sm font-general font-medium mb-6 max-w-xs mx-auto">
-                {searchQuery 
-                  ? "We couldn't find any products matching your search." 
-                  : "You haven't uploaded any digital assets yet."}
-              </p>
-              {!searchQuery && (
-                <Link
-                  href="/dashboard/products/new"
-                  className="flex flex-row items-center gap-1 w-max mx-auto font-medium text-sm text-white bg-zinc-800 rounded-md px-3 py-1.5"
-                >
-                  <HugeiconsIcon icon={PlusSignIcon} size={18} strokeWidth={2} />
-                  Create First Product
-                </Link>
-              )}
-            </div>
-          ) : (
-            // POPULATED STATE (Grid or List View)
-            <div className={`
-              ${view === "grid" 
-                ? "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" 
-                : "flex flex-col gap-3"}
-            `}>
-              {products.map((product) => (
-                <ProductCardView 
-                    key={product.id} 
-                    product={product} 
-                    view={view} 
-                />
-              ))}
-            </div>
-          )}
-        </section>
-        
-        <Link
-          href="/dashboard/products/new"
-          className="fixed bottom-20 sm:bottom-4 right-4 bg-zinc-800 text-white rounded-xl p-3"
-        >
-          <HugeiconsIcon icon={PlusSignIcon} size={18} strokeWidth={2} />
-        </Link>
-      </main>
-    </div>
+    <ProductsTableClient
+      products={rows}
+      totalCount={count ?? rows.length}
+      currentPage={currentPage}
+      perPage={perPage}
+      initialQuery={searchQuery}
+      initialStatus={statusParam}
+      initialSort={sortParam}
+    />
   )
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import {
   ResponsiveContainer,
   LineChart,
@@ -15,11 +16,15 @@ import {
   Tooltip,
   TooltipContentProps,
 } from "recharts";
-import { createClient } from "@/utils/SupabaseClient"; 
+import { createClient } from "@/utils/SupabaseClient";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ChartLineData02Icon, ChartBarLineIcon, ChartHistogramIcon } from "@hugeicons/core-free-icons";
+import {
+  ChartBarLineIcon,
+  ChartHistogramIcon,
+  ChartLineData02Icon,
+  Loading03Icon,
+} from "@hugeicons/core-free-icons";
 
-// ---------- Types ----------
 type TrendPoint = {
   day: string;
   earnings: number;
@@ -30,7 +35,6 @@ type ChartType = "line" | "bar" | "area";
 type Metric = "earnings" | "sales_count";
 type RangeDays = 7 | 30 | 90;
 
-// ---------- Data hook ----------
 function useSellerTrend(sellerId: string, days: RangeDays) {
   const [data, setData] = useState<TrendPoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,22 +43,25 @@ function useSellerTrend(sellerId: string, days: RangeDays) {
   useEffect(() => {
     if (!sellerId) return;
     const supabase = createClient();
-    const abortController = new AbortController(); // Prevents race conditions
+    const abortController = new AbortController();
 
     async function fetchTrend() {
       setLoading(true);
-      const { data, error } = await supabase.rpc("get_seller_daily_trend", {
-        p_seller_id: sellerId,
-        p_days: days,
-      });
+      const { data: rows, error: rpcErr } = await supabase.rpc(
+        "get_seller_daily_trend",
+        {
+          p_seller_id: sellerId,
+          p_days: days,
+        }
+      );
 
       if (abortController.signal.aborted) return;
-      
-      if (error) {
-        setError(error.message);
+
+      if (rpcErr) {
+        setError("Unable to load analytics chart right now.");
         setData([]);
       } else {
-        setData((data as TrendPoint[]) ?? []);
+        setData((rows as TrendPoint[]) ?? []);
         setError(null);
       }
       setLoading(false);
@@ -67,13 +74,15 @@ function useSellerTrend(sellerId: string, days: RangeDays) {
   return { data, loading, error };
 }
 
-// ---------- Formatting ----------
 const formatDay = (iso: string) =>
   new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 const formatMetricValue = (metric: Metric, value: number) =>
-  metric === "earnings" 
-    ? `₹${Number(value).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}` 
+  metric === "earnings"
+    ? `₹${Number(value).toLocaleString("en-IN", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      })}`
     : value.toString();
 
 const METRIC_LABEL: Record<Metric, string> = {
@@ -81,26 +90,43 @@ const METRIC_LABEL: Record<Metric, string> = {
   sales_count: "Sales",
 };
 
-// ---------- Custom tooltip ----------
-function ChartTooltip({ active, payload, label, metric }: TooltipContentProps<number, string> & { metric: Metric }) {
+function ChartTooltip({
+  active,
+  payload,
+  label,
+  metric,
+}: TooltipContentProps<number, string> & { metric: Metric }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-black text-white rounded-xl px-3 py-2 shadow-lg">
-      <p className="text-xs text-gray-400 font-general mb-1">{formatDay(label as string)}</p>
-      <p className="text-sm font-general font-medium text-violet-400">
-        {METRIC_LABEL[metric]}: {formatMetricValue(metric, payload[0].value as number)}
+    <div className="bg-neutral-950 text-white rounded-xl px-3 py-2 shadow-lg border border-neutral-800">
+      <p className="text-[11px] text-neutral-400 font-general mb-0.5">
+        {formatDay(label as string)}
+      </p>
+      <p className="text-xs font-general font-semibold text-white">
+        {METRIC_LABEL[metric]}:{" "}
+        {formatMetricValue(metric, payload[0].value as number)}
       </p>
     </div>
   );
 }
 
-// ---------- Controls ----------
-function SegmentButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode; }) {
+function SegmentButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-general font-medium transition-colors cursor-pointer ${
-        active ? "bg-black text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+      className={`px-3.5 py-1.5 rounded-full text-xs font-general font-semibold transition-colors cursor-pointer ${
+        active
+          ? "bg-neutral-950 text-white"
+          : "bg-white border border-gray-200 text-neutral-600 hover:bg-neutral-100"
       }`}
     >
       {children}
@@ -108,16 +134,38 @@ function SegmentButton({ active, onClick, children }: { active: boolean; onClick
   );
 }
 
-function ChartInner({ data, chartType, metric }: { data: TrendPoint[]; chartType: ChartType; metric: Metric; }) {
+function ChartInner({
+  data,
+  chartType,
+  metric,
+}: {
+  data: TrendPoint[];
+  chartType: ChartType;
+  metric: Metric;
+}) {
   const tooltipRenderer = (props: TooltipContentProps<number, string>) => (
     <ChartTooltip {...props} metric={metric} />
   );
 
   const xAxis = (
-    <XAxis dataKey="day" tickFormatter={formatDay} tick={{ fontSize: 11, fill: "#6b7280" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+    <XAxis
+      dataKey="day"
+      tickFormatter={formatDay}
+      tick={{ fontSize: 11, fill: "#71717a" }}
+      axisLine={false}
+      tickLine={false}
+      interval="preserveStartEnd"
+    />
   );
-  const yAxis = <YAxis tick={{ fontSize: 11, fill: "#6b7280" }} axisLine={false} tickLine={false} width={45} />;
-  const grid = <CartesianGrid stroke="#e5e7eb" vertical={false} />;
+  const yAxis = (
+    <YAxis
+      tick={{ fontSize: 11, fill: "#71717a" }}
+      axisLine={false}
+      tickLine={false}
+      width={45}
+    />
+  );
+  const grid = <CartesianGrid stroke="#e4e4e7" vertical={false} />;
   const margin = { top: 8, right: 8, left: -16, bottom: 0 };
 
   if (chartType === "line") {
@@ -126,8 +174,15 @@ function ChartInner({ data, chartType, metric }: { data: TrendPoint[]; chartType
         {grid}
         {xAxis}
         {yAxis}
-        <Tooltip content={tooltipRenderer as any} />
-        <Line type="monotone" dataKey={metric} stroke="#8b5cf6" strokeWidth={2.5} dot={false} activeDot={{ r: 5, fill: "#8b5cf6" }} />
+        <Tooltip content={tooltipRenderer as never} />
+        <Line
+          type="monotone"
+          dataKey={metric}
+          stroke="#111111"
+          strokeWidth={2.2}
+          dot={false}
+          activeDot={{ r: 5, fill: "#111111" }}
+        />
       </LineChart>
     );
   }
@@ -138,8 +193,8 @@ function ChartInner({ data, chartType, metric }: { data: TrendPoint[]; chartType
         {grid}
         {xAxis}
         {yAxis}
-        <Tooltip content={tooltipRenderer as any} cursor={{ fill: "#e5e7eb" }} />
-        <Bar dataKey={metric} fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+        <Tooltip content={tooltipRenderer as never} cursor={{ fill: "#f4f4f5" }} />
+        <Bar dataKey={metric} fill="#18181b" radius={[5, 5, 0, 0]} />
       </BarChart>
     );
   }
@@ -147,35 +202,42 @@ function ChartInner({ data, chartType, metric }: { data: TrendPoint[]; chartType
   return (
     <AreaChart data={data} margin={margin}>
       <defs>
-        <linearGradient id="violetFade" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.35} />
-          <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0} />
+        <linearGradient id="inkFade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#18181b" stopOpacity={0.22} />
+          <stop offset="100%" stopColor="#18181b" stopOpacity={0} />
         </linearGradient>
       </defs>
       {grid}
       {xAxis}
       {yAxis}
-      <Tooltip content={tooltipRenderer as any} />
-      <Area type="monotone" dataKey={metric} stroke="#8b5cf6" strokeWidth={2.5} fill="url(#violetFade)" />
+      <Tooltip content={tooltipRenderer as never} />
+      <Area
+        type="monotone"
+        dataKey={metric}
+        stroke="#111111"
+        strokeWidth={2.2}
+        fill="url(#inkFade)"
+      />
     </AreaChart>
   );
 }
 
-// ---------- Main component ----------
-export default function SellerAnalyticsChart({ sellerId: sellerIdProp = "" }: { sellerId?: string }) {
-  const [resolvedSellerId, setResolvedSellerId] = useState(sellerIdProp);
+export default function SellerAnalyticsChart({
+  sellerId: sellerIdProp = "",
+}: {
+  sellerId?: string;
+}) {
+  const [fallbackSellerId, setFallbackSellerId] = useState("");
 
-  // Fetch auth user if sellerId wasn't passed as a prop
   useEffect(() => {
-    if (sellerIdProp) {
-      setResolvedSellerId(sellerIdProp);
-      return;
-    }
+    if (sellerIdProp) return;
     const supabase = createClient();
     supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) setResolvedSellerId(user.id);
+      if (user) setFallbackSellerId(user.id);
     });
   }, [sellerIdProp]);
+
+  const resolvedSellerId = sellerIdProp || fallbackSellerId;
 
   const [chartType, setChartType] = useState<ChartType>("area");
   const [metric, setMetric] = useState<Metric>("earnings");
@@ -189,40 +251,61 @@ export default function SellerAnalyticsChart({ sellerId: sellerIdProp = "" }: { 
   );
 
   return (
-    <div className="flex flex-col bg-gray-100 rounded-2xl p-4 sm:p-6 gap-4 w-full">
-      {/* Header */}
+    <div className="flex flex-col bg-[#FAFAFA] border border-gray-200/80 rounded-2xl p-5 sm:p-6 gap-5 w-full">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <p className="text-sm text-gray-600 font-general font-medium">{METRIC_LABEL[metric]} trend</p>
-          <p className="text-2xl text-gray-800 font-general font-semibold">
-            {loading ? "..." : formatMetricValue(metric, total)}
+          <p className="text-xs text-neutral-500 font-general font-semibold uppercase tracking-wider">
+            {METRIC_LABEL[metric]} trend
+          </p>
+          <p className="font-cabinet text-2xl text-neutral-950 font-bold tracking-tight mt-0.5">
+            {loading ? "—" : formatMetricValue(metric, total)}
           </p>
         </div>
 
-        {/* Metric toggle */}
         <div className="flex gap-2">
-          <SegmentButton active={metric === "earnings"} onClick={() => setMetric("earnings")}>
+          <SegmentButton
+            active={metric === "earnings"}
+            onClick={() => setMetric("earnings")}
+          >
             Earnings
           </SegmentButton>
-          <SegmentButton active={metric === "sales_count"} onClick={() => setMetric("sales_count")}>
+          <SegmentButton
+            active={metric === "sales_count"}
+            onClick={() => setMetric("sales_count")}
+          >
             Sales
           </SegmentButton>
         </div>
       </div>
 
-      {/* Chart */}
-      <div className="w-full h-55 sm:h-70 md:h-80">
+      <div className="w-full h-60 sm:h-72">
         {loading ? (
-          <div className="w-full h-full flex items-center justify-center">
-            <p className="text-sm text-gray-500 font-general font-medium">Loading chart...</p>
+          <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-neutral-500">
+            <HugeiconsIcon
+              icon={Loading03Icon}
+              size={22}
+              className="animate-spin text-neutral-900"
+            />
+            <p className="text-xs font-general font-medium">Loading analytics…</p>
           </div>
         ) : error ? (
           <div className="w-full h-full flex items-center justify-center">
-            <p className="text-sm text-red-500 font-general">Couldn't load chart: {error}</p>
+            <p className="text-xs text-red-600 font-general font-medium">
+              {error}
+            </p>
           </div>
         ) : data.length === 0 ? (
-          <div className="w-full h-full flex items-center justify-center">
-            <p className="text-sm text-gray-500 font-general">No data for this range yet.</p>
+          <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-center">
+            <Image
+              src="/illustrations/empty-payments.svg"
+              alt="No analytics data"
+              width={160}
+              height={114}
+              className="w-36 h-auto"
+            />
+            <p className="text-xs font-general font-medium text-neutral-500">
+              No activity recorded for this range yet.
+            </p>
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
@@ -231,33 +314,47 @@ export default function SellerAnalyticsChart({ sellerId: sellerIdProp = "" }: { 
         )}
       </div>
 
-      {/* Footer controls: chart type + range */}
-      <div className="flex flex-row items-center justify-between gap-3 pt-1">
-        <div className="flex gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div className="flex gap-1.5">
           <button
+            type="button"
             onClick={() => setChartType("line")}
-            className={`p-2 rounded-lg ${chartType === "line" ? "bg-black text-white" : "bg-gray-200 text-gray-600"}`}
+            className={`p-2 rounded-full border cursor-pointer transition-colors ${
+              chartType === "line"
+                ? "bg-neutral-950 text-white border-neutral-950"
+                : "bg-white text-neutral-600 border-gray-200 hover:bg-neutral-100"
+            }`}
             aria-label="Line chart"
           >
-            <HugeiconsIcon icon={ChartLineData02Icon} size={16} strokeWidth={1.5} />
+            <HugeiconsIcon icon={ChartLineData02Icon} size={15} strokeWidth={1.7} />
           </button>
           <button
+            type="button"
             onClick={() => setChartType("bar")}
-            className={`p-2 rounded-lg ${chartType === "bar" ? "bg-black text-white" : "bg-gray-200 text-gray-600"}`}
+            className={`p-2 rounded-full border cursor-pointer transition-colors ${
+              chartType === "bar"
+                ? "bg-neutral-950 text-white border-neutral-950"
+                : "bg-white text-neutral-600 border-gray-200 hover:bg-neutral-100"
+            }`}
             aria-label="Bar chart"
           >
-            <HugeiconsIcon icon={ChartHistogramIcon} size={16} strokeWidth={1.5} />
+            <HugeiconsIcon icon={ChartHistogramIcon} size={15} strokeWidth={1.7} />
           </button>
           <button
+            type="button"
             onClick={() => setChartType("area")}
-            className={`p-2 rounded-lg ${chartType === "area" ? "bg-black text-white" : "bg-gray-200 text-gray-600"}`}
+            className={`p-2 rounded-full border cursor-pointer transition-colors ${
+              chartType === "area"
+                ? "bg-neutral-950 text-white border-neutral-950"
+                : "bg-white text-neutral-600 border-gray-200 hover:bg-neutral-100"
+            }`}
             aria-label="Area chart"
           >
-            <HugeiconsIcon icon={ChartBarLineIcon} size={16} strokeWidth={1.5} />
+            <HugeiconsIcon icon={ChartBarLineIcon} size={15} strokeWidth={1.7} />
           </button>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-1.5">
           <SegmentButton active={range === 7} onClick={() => setRange(7)}>
             7D
           </SegmentButton>

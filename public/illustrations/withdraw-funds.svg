@@ -1,0 +1,14 @@
+<svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="80" cy="104" rx="50" ry="7" fill="#F4F4F5"/>
+  <!-- Minimalist bank / transfer frame -->
+  <rect x="30" y="34" width="100" height="62" rx="11" fill="#FFFFFF" stroke="#18181B" stroke-width="2"/>
+  <path d="M30 52H130" stroke="#18181B" stroke-width="1.7"/>
+  <path d="M44 68H86M44 79H72" stroke="#D4D4D8" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Outgoing transfer badge -->
+  <circle cx="106" cy="70" r="17" fill="#18181B"/>
+  <path d="M100 76L112 64M112 64H103M112 64V73" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Accent marks -->
+  <path d="M42 22V28M39 25H45M122 20V26M119 23H125" stroke="#71717A" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

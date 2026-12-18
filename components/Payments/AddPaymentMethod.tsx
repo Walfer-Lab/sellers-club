@@ -1,32 +1,40 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Cancel01Icon, FloppyDiskIcon, Loading03Icon } from '@hugeicons/core-free-icons'
+import {
+  Cancel01Icon,
+  FloppyDiskIcon,
+  Loading03Icon,
+} from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { createClient } from '@/utils/SupabaseClient'
 
-type EditInfoProps = {
+type Props = {
   onClose: () => void
 }
 
-export default function AddPaymentMethod({ onClose }: EditInfoProps) {
+const UPI_RE = /^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/
+
+export default function AddPaymentMethod({ onClose }: Props) {
   const [upiId, setUpiId] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
 
-  // Load current value
   useEffect(() => {
     const supabase = createClient()
     supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return
+      if (!user) {
+        setLoading(false)
+        return
+      }
       const { data } = await supabase
         .from('sellers')
         .select('upi_id')
         .eq('id', user.id)
-        .single()
-      
+        .maybeSingle()
+
       if (data) setUpiId(data.upi_id ?? '')
       setLoading(false)
     })
@@ -37,17 +45,22 @@ export default function AddPaymentMethod({ onClose }: EditInfoProps) {
     setSuccess(false)
 
     const trimmedUpiId = upiId.trim()
-    if (!trimmedUpiId || trimmedUpiId.length < 2) {
-      setError('UPI ID must be at least 2 characters.')
+    if (!UPI_RE.test(trimmedUpiId)) {
+      setError('Enter a valid UPI ID (for example, name@upi).')
       return
     }
 
     setSaving(true)
     const supabase = createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { setError('Not signed in.'); setSaving(false); return }
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (!user) {
+      setError('Please sign in again.')
+      setSaving(false)
+      return
+    }
 
-    // Updating the seller automatically triggers our DB function to update the wallet VPA
     const { error: err } = await supabase
       .from('sellers')
       .update({ upi_id: trimmedUpiId })
@@ -55,45 +68,103 @@ export default function AddPaymentMethod({ onClose }: EditInfoProps) {
 
     setSaving(false)
     if (err) {
-      setError('Failed to save.')
+      setError('Unable to save payment method right now.')
     } else {
       setSuccess(true)
-      setTimeout(onClose, 800)
+      window.setTimeout(onClose, 700)
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center font-general" role="dialog" aria-modal="true">
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200" onClick={onClose} />
-      <div className="relative z-50 w-full sm:max-w-lg overflow-y-auto scrollbar-none rounded-t-3xl sm:rounded-2xl bg-zinc-50 border-t sm:border border-zinc-200 shadow-2xl animate-in slide-in-from-bottom sm:zoom-in-95 duration-200">
-        <div className="mx-auto mt-3 mb-1 h-1.5 w-12 rounded-full bg-zinc-300 sm:hidden" />
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 px-4 sm:px-6 py-4 border-b-2 border-zinc-200 bg-zinc-50/95 backdrop-blur-sm">
-          <span className="text-lg font-semibold text-black/80">Payment Method</span>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-200 transition-colors cursor-pointer">
-            <HugeiconsIcon icon={Cancel01Icon} size={20} strokeWidth={2} />
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center font-general"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
+        onClick={onClose}
+      />
+      <div className="relative z-50 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border-t sm:border border-gray-200 shadow-2xl overflow-hidden">
+        <div className="mx-auto mt-3 mb-1 h-1.5 w-10 rounded-full bg-neutral-300 sm:hidden" />
+        <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-gray-100">
+          <h2 className="font-cabinet text-lg font-bold tracking-tight text-neutral-950">
+            Payout Method
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors cursor-pointer"
+          >
+            <HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={2} />
           </button>
         </div>
-        <div className="px-4 sm:px-6 py-5 space-y-5">
+
+        <div className="px-5 py-5 space-y-4">
           {loading ? (
             <div className="flex justify-center py-8">
-              <HugeiconsIcon icon={Loading03Icon} size={24} className="text-violet-500 animate-spin" />
+              <HugeiconsIcon
+                icon={Loading03Icon}
+                size={22}
+                className="text-neutral-900 animate-spin"
+              />
             </div>
           ) : (
             <>
-              <div className="space-y-2">
-                <label htmlFor="upi-id" className="text-sm font-medium font-grotesk text-gray-600">UPI ID/VPA Number</label>
-                <input id="upi-id" type="text" value={upiId} onChange={e => setUpiId(e.target.value)} placeholder="Your Payment ID" className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm text-black font-general font-medium placeholder-gray-400 outline-none focus:ring-2 focus:ring-violet-400 transition" />
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="upi-id"
+                  className="text-xs font-semibold text-neutral-600"
+                >
+                  UPI ID / VPA
+                </label>
+                <input
+                  id="upi-id"
+                  type="text"
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                  placeholder="yourname@upi"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-sm text-neutral-950 font-medium placeholder:text-neutral-400 outline-none focus:border-neutral-900 transition-colors"
+                />
               </div>
-              {error && <p className="text-sm font-general text-red-500 font-medium">{error}</p>}
-              {success && <p className="text-sm font-general text-green-600 font-medium">Saved successfully!</p>}
+              {error && (
+                <p className="text-xs text-red-600 font-medium">{error}</p>
+              )}
+              {success && (
+                <p className="text-xs text-emerald-700 font-semibold">
+                  UPI ID saved successfully.
+                </p>
+              )}
             </>
           )}
         </div>
+
         {!loading && (
-          <div className="px-4 sm:px-6 pb-6 pt-1">
-            <button onClick={handleSave} disabled={saving} className="w-full flex items-center justify-center gap-2 bg-violet-600/80 text-white text-sm font-medium py-2.5 rounded-xl hover:bg-violet-600 disabled:opacity-60 transition-colors cursor-pointer">
-              {saving ? <HugeiconsIcon icon={Loading03Icon} size={16} className="animate-spin" /> : <HugeiconsIcon icon={FloppyDiskIcon} size={16} strokeWidth={2} />}
-              {saving ? 'Saving…' : 'Save Changes'}
+          <div className="px-5 pb-5 pt-1 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-full border border-gray-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center justify-center gap-2 bg-neutral-950 text-white text-xs font-semibold px-5 py-2 rounded-full hover:bg-neutral-800 disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {saving ? (
+                <HugeiconsIcon
+                  icon={Loading03Icon}
+                  size={15}
+                  className="animate-spin"
+                />
+              ) : (
+                <HugeiconsIcon icon={FloppyDiskIcon} size={15} strokeWidth={2} />
+              )}
+              <span>{saving ? 'Saving…' : 'Save Method'}</span>
             </button>
           </div>
         )}

@@ -1,0 +1,17 @@
+<svg width="240" height="170" viewBox="0 0 240 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="120" cy="144" rx="70" ry="10" fill="#F4F4F5"/>
+  <!-- Monochrome receipt paper -->
+  <path d="M68 30C68 25.5817 71.5817 22 76 22H154C158.418 22 162 25.5817 162 30V132L152 125L142 132L132 125L122 132L112 125L102 132L92 125L82 132L68 124V30Z" fill="#FFFFFF" stroke="#18181B" stroke-width="2.1" stroke-linejoin="round"/>
+  <path d="M84 44H146M84 56H126" stroke="#18181B" stroke-width="2" stroke-linecap="round"/>
+  <path d="M84 74H146M84 85H136M84 96H118" stroke="#D4D4D8" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Foreground monochrome wallet badge -->
+  <rect x="122" y="84" width="66" height="46" rx="10" fill="#18181B"/>
+  <rect x="128" y="90" width="54" height="34" rx="6" fill="#18181B" stroke="#3F3F46" stroke-width="1.2"/>
+  <circle cx="148" cy="107" r="9" fill="#FFFFFF"/>
+  <path d="M144.5 107L147 109.5L152 104.5" stroke="#18181B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M164 103H175M164 111H172" stroke="#A1A1AA" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Hatch marks -->
+  <path d="M46 66L54 58M46 76L54 68" stroke="#71717A" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,23 @@
+<svg width="240" height="170" viewBox="0 0 240 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="120" cy="144" rx="74" ry="10" fill="#F4F4F5"/>
+  <!-- Back archive box -->
+  <rect x="46" y="42" width="110" height="86" rx="12" fill="#FFFFFF" stroke="#18181B" stroke-width="2"/>
+  <path d="M46 64H156" stroke="#18181B" stroke-width="1.8"/>
+  <circle cx="58" cy="53" r="2.5" fill="#18181B"/>
+  <circle cx="67" cy="53" r="2.5" fill="#A1A1AA"/>
+  <path d="M62 82H112M62 94H98M62 106H88" stroke="#D4D4D8" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Foreground ZIP folder card -->
+  <rect x="96" y="56" width="102" height="84" rx="12" fill="#FFFFFF" stroke="#18181B" stroke-width="2.2"/>
+  <path d="M96 76C96 64.9543 104.954 56 116 56H134L142 66H186C192.627 66 198 71.3726 198 78V128C198 134.627 192.627 140 186 140H108C101.373 140 96 134.627 96 128V76Z" fill="#FAFAFA" stroke="#18181B" stroke-width="2.2" stroke-linejoin="round"/>
+
+  <!-- Zipper teeth detail in B&W -->
+  <rect x="143" y="66" width="8" height="44" rx="2" fill="#FFFFFF" stroke="#18181B" stroke-width="1.6"/>
+  <path d="M145 73H149M145 80H149M145 87H149M145 94H149M145 101H149" stroke="#18181B" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="141" y="109" width="12" height="14" rx="3" fill="#18181B"/>
+  <circle cx="147" cy="116" r="2" fill="#FFFFFF"/>
+
+  <!-- Minimal sparkle accents -->
+  <path d="M34 44V52M30 48H38" stroke="#18181B" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M206 38V44M203 41H209" stroke="#71717A" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

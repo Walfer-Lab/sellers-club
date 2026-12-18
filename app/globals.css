@@ -75,8 +75,25 @@
 }
 
 body {
-  background : #ededed;
+  background: #f7f7f8;
+  color: #111111;
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  font-family: var(--font-general);
+  overflow-x: clip;
+}
+
+/* Visually hide scrollbars across browsers while preserving smooth scrolling */
+*,
+*::before,
+*::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }

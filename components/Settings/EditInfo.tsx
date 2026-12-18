@@ -122,19 +122,23 @@ export default function EditInfo({ onClose }: EditInfoProps) {
         {!loading && (
           <div className="px-5 pb-5 flex justify-end gap-2">
             <button
+              type="button"
               onClick={onClose}
               disabled={saving}
-              className="px-4 py-2 text-[13px] font-medium text-gray-600 hover:text-gray-900 transition-colors disabled:opacity-50"
+              className="px-4 py-2 rounded-full border border-gray-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors disabled:opacity-50 cursor-pointer"
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={handleSave}
               disabled={saving}
-              className="flex items-center justify-center gap-2 bg-zinc-900 text-white text-[13px] font-medium px-4 py-2 rounded-lg hover:bg-zinc-800 disabled:opacity-60 transition-colors shadow-sm"
+              className="inline-flex items-center justify-center gap-1.5 bg-neutral-950 text-white text-xs font-semibold px-4 py-2 rounded-full hover:bg-neutral-800 disabled:opacity-60 transition-colors cursor-pointer"
             >
-              {saving && <HugeiconsIcon icon={Loading03Icon} size={14} className="animate-spin" />}
-              {saving ? 'Saving…' : 'Save'}
+              {saving && (
+                <HugeiconsIcon icon={Loading03Icon} size={14} className="animate-spin" />
+              )}
+              <span>{saving ? 'Saving…' : 'Save'}</span>
             </button>
           </div>
         )}

@@ -1,0 +1,24 @@
+<svg width="260" height="190" viewBox="0 0 260 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Minimalist black and white digital storefront frame -->
+  <rect x="28" y="26" width="204" height="132" rx="14" fill="#18181B" stroke="#3F3F46" stroke-width="1.8"/>
+  <path d="M28 52H232" stroke="#3F3F46" stroke-width="1.5"/>
+  <circle cx="44" cy="39" r="3" fill="#71717A"/>
+  <circle cx="55" cy="39" r="3" fill="#71717A"/>
+  <circle cx="66" cy="39" r="3" fill="#52525B"/>
+
+  <!-- Left chart bars -->
+  <rect x="44" y="68" width="90" height="74" rx="8" fill="#09090B" stroke="#27272A" stroke-width="1.4"/>
+  <rect x="56" y="108" width="12" height="22" rx="3" fill="#3F3F46"/>
+  <rect x="74" y="94" width="12" height="36" rx="3" fill="#71717A"/>
+  <rect x="92" y="84" width="12" height="46" rx="3" fill="#FFFFFF"/>
+  <rect x="110" y="98" width="12" height="32" rx="3" fill="#A1A1AA"/>
+
+  <!-- Right monochrome product card preview -->
+  <rect x="146" y="68" width="70" height="74" rx="8" fill="#FFFFFF"/>
+  <rect x="154" y="76" width="54" height="32" rx="5" fill="#F4F4F5" stroke="#D4D4D8" stroke-width="1.2"/>
+  <path d="M162 98L172 88L180 95L188 87L199 98" stroke="#18181B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M154 118H198M154 127H182" stroke="#18181B" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Subtle sparkles -->
+  <path d="M18 82V90M14 86H22M242 52V60M238 56H246" stroke="#71717A" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
