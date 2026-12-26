@@ -4,6 +4,7 @@ import { createAdminClient } from '@/utils/SupabaseAdmin'
 import { encryptSecret, safeEqual } from '@/lib/crypto'
 import { resolveInstagramRedirectUri } from '@/lib/instagram/config'
 import {
+  NoInstagramAccountError,
   exchangeCodeForShortToken,
   exchangeForLongLivedToken,
   fetchConnectedIgAccount,
@@ -78,14 +79,29 @@ export async function GET(request: NextRequest) {
   let step = 'exchange_code_for_short_token'
 
   try {
-    // 1. Exchange code -> short-lived token (exact same redirect_uri used in /start)
-    const shortToken = await exchangeCodeForShortToken(code, callbackUri)
+    // 1. Exchange code -> access token (exact same redirect_uri used in /start)
+    const initialToken = await exchangeCodeForShortToken(code, callbackUri)
 
-    // 2. Upgrade -> 60-day long-lived token via graph.facebook.com/v21.0
+    // 2. Safely attempt upgrade -> 60-day long-lived token.
+    // Unified Login may already return a non-expiring Business Integration System User token;
+    // keep the valid step-1 token if Meta declines fb_exchange_token.
     step = 'exchange_long_lived_token'
-    const { accessToken, expiresAt } = await exchangeForLongLivedToken(shortToken)
+    let accessToken = initialToken
+    let expiresAt: string | null = null
+    try {
+      const upgraded = await exchangeForLongLivedToken(initialToken)
+      accessToken = upgraded.accessToken
+      expiresAt = upgraded.expiresAt
+    } catch (exchangeErr) {
+      console.warn(
+        '[Instagram OAuth] Proceeding with initial token (long-lived exchange skipped)',
+        {
+          message: exchangeErr instanceof Error ? exchangeErr.message : 'Unknown error',
+        }
+      )
+    }
 
-    // 3. Fetch connected Instagram Professional account ID, username, and avatar
+    // 3. Fetch connected Instagram account via /me/assigned_instagram_accounts (or /me/accounts fallback)
     step = 'fetch_connected_ig_account'
     const igProfile = await fetchConnectedIgAccount(accessToken)
 
@@ -126,6 +142,13 @@ export async function GET(request: NextRequest) {
 
     return redirectToChannel(origin, '?connected=true')
   } catch (err) {
+    if (err instanceof NoInstagramAccountError) {
+      console.error('[Instagram OAuth] No Instagram account shared during login', {
+        step,
+        redirectUri: callbackUri,
+      })
+      return redirectToChannel(origin, '?error=no_instagram_account')
+    }
     console.error('[Instagram OAuth] Callback failed', {
       step,
       redirectUri: callbackUri,

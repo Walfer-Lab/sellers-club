@@ -92,9 +92,32 @@ export async function exchangeCodeForShortToken(
   return data.access_token
 }
 
+export class NoInstagramAccountError extends Error {
+  readonly code = 'no_instagram_account'
+  constructor(
+    message = 'No Instagram Professional account was shared during Meta login.'
+  ) {
+    super(message)
+    this.name = 'NoInstagramAccountError'
+  }
+}
+
+interface IgEdgeNode {
+  id?: string
+  username?: string
+  profile_picture_url?: string
+}
+
+interface AssignedAccountsResponse {
+  data?: IgEdgeNode[]
+  paging?: { next?: string }
+}
+
+const MAX_ASSIGNED_PAGES = 5
+
 export async function exchangeForLongLivedToken(
   shortLivedToken: string
-): Promise<{ accessToken: string; expiresAt: string }> {
+): Promise<{ accessToken: string; expiresAt: string | null }> {
   const { appId, appSecret } = getMetaCredentials()
   const url = new URL(`${GRAPH_BASE}/oauth/access_token`)
   url.searchParams.set('grant_type', 'fb_exchange_token')
@@ -111,75 +134,216 @@ export async function exchangeForLongLivedToken(
     throw new Error('Failed to upgrade to a 60-day long-lived token.')
   }
 
-  const expiresInSec =
+  const expiresAt =
     typeof data.expires_in === 'number' && data.expires_in > 0
-      ? data.expires_in
-      : 60 * 24 * 60 * 60
+      ? new Date(Date.now() + data.expires_in * 1000).toISOString()
+      : null
 
   return {
     accessToken: data.access_token,
-    expiresAt: new Date(Date.now() + expiresInSec * 1000).toISOString(),
+    expiresAt,
   }
+}
+
+async function fetchAssignedIgAccountsEdge(
+  accessToken: string,
+  includeProfilePicture: boolean
+): Promise<IgEdgeNode[]> {
+  const fields = includeProfilePicture ? 'id,username,profile_picture_url' : 'id,username'
+  const firstUrl = new URL(`${GRAPH_BASE}/me/assigned_instagram_accounts`)
+  firstUrl.searchParams.set('fields', fields)
+  firstUrl.searchParams.set('limit', '25')
+  firstUrl.searchParams.set('access_token', accessToken)
+
+  const collected: IgEdgeNode[] = []
+  let nextUrl: string | null = firstUrl.toString()
+  let pagesFetched = 0
+
+  while (nextUrl && pagesFetched < MAX_ASSIGNED_PAGES) {
+    pagesFetched += 1
+    const pageData: AssignedAccountsResponse = await graphRequest<AssignedAccountsResponse>(
+      nextUrl,
+      {},
+      includeProfilePicture
+        ? 'fetch_assigned_ig_accounts'
+        : 'fetch_assigned_ig_accounts_minimal'
+    )
+
+    if (Array.isArray(pageData.data) && pageData.data.length > 0) {
+      collected.push(...pageData.data)
+      // Stop once we have at least one account with an ID
+      if (collected.some((item) => Boolean(item.id))) {
+        break
+      }
+    }
+
+    const candidateNext = pageData.paging?.next
+    nextUrl =
+      typeof candidateNext === 'string' && candidateNext.startsWith('https://graph.facebook.com/')
+        ? candidateNext
+        : null
+  }
+
+  return collected
+}
+
+async function fetchIgProfileDetails(
+  igUserId: string,
+  accessToken: string,
+  fallbackUsername?: string
+): Promise<IgProfileInfo | null> {
+  // Try full fields first, treating profile_picture_url as optional
+  try {
+    const fullUrl = new URL(`${GRAPH_BASE}/${encodeURIComponent(igUserId)}`)
+    fullUrl.searchParams.set('fields', 'id,username,profile_picture_url')
+    fullUrl.searchParams.set('access_token', accessToken)
+
+    const node = await graphRequest<IgEdgeNode>(
+      fullUrl.toString(),
+      {},
+      'fetch_ig_profile_details'
+    )
+
+    const username = node.username?.trim() || fallbackUsername?.trim() || ''
+    if (node.id && username) {
+      return {
+        igUserId: String(node.id),
+        username,
+        profilePicUrl: node.profile_picture_url ?? null,
+      }
+    }
+  } catch {
+    // Retry without profile_picture_url below
+  }
+
+  if (fallbackUsername?.trim()) {
+    return {
+      igUserId: String(igUserId),
+      username: fallbackUsername.trim(),
+      profilePicUrl: null,
+    }
+  }
+
+  try {
+    const minUrl = new URL(`${GRAPH_BASE}/${encodeURIComponent(igUserId)}`)
+    minUrl.searchParams.set('fields', 'id,username')
+    minUrl.searchParams.set('access_token', accessToken)
+    const node = await graphRequest<IgEdgeNode>(
+      minUrl.toString(),
+      {},
+      'fetch_ig_profile_minimal'
+    )
+    if (node.id && node.username?.trim()) {
+      return {
+        igUserId: String(node.id),
+        username: node.username.trim(),
+        profilePicUrl: null,
+      }
+    }
+  } catch {
+    // Handled by caller
+  }
+
+  return null
 }
 
 export async function fetchConnectedIgAccount(
   accessToken: string
 ): Promise<IgProfileInfo> {
-  // Meta Unified Login via Facebook Pages -> linked Instagram Professional account
-  const pagesUrl = new URL(`${GRAPH_BASE}/me/accounts`)
-  pagesUrl.searchParams.set(
-    'fields',
-    'instagram_business_account{id,username,profile_picture_url}'
-  )
-  pagesUrl.searchParams.set('access_token', accessToken)
+  // 1. Primary lookup — Meta Unified Login (/me/assigned_instagram_accounts)
+  let assignedNodes: IgEdgeNode[] = []
+  let assignedSucceeded = false
 
   try {
+    assignedNodes = await fetchAssignedIgAccountsEdge(accessToken, true)
+    assignedSucceeded = true
+  } catch {
+    // Retry without profile_picture_url in case Meta rejects that field on the edge
+    try {
+      assignedNodes = await fetchAssignedIgAccountsEdge(accessToken, false)
+      assignedSucceeded = true
+    } catch {
+      assignedSucceeded = false
+    }
+  }
+
+  const assignedMatch = assignedNodes.find((item) => Boolean(item.id))
+  if (assignedMatch?.id) {
+    const hasFullDetails =
+      Boolean(assignedMatch.username?.trim()) &&
+      assignedMatch.profile_picture_url !== undefined
+
+    if (hasFullDetails) {
+      return {
+        igUserId: String(assignedMatch.id),
+        username: assignedMatch.username!.trim(),
+        profilePicUrl: assignedMatch.profile_picture_url ?? null,
+      }
+    }
+
+    const hydrated = await fetchIgProfileDetails(
+      String(assignedMatch.id),
+      accessToken,
+      assignedMatch.username
+    )
+    if (hydrated) {
+      return hydrated
+    }
+  }
+
+  // 2. Secondary fallback — Classic Page-linked Instagram account (/me/accounts)
+  try {
+    const pagesUrl = new URL(`${GRAPH_BASE}/me/accounts`)
+    pagesUrl.searchParams.set(
+      'fields',
+      'id,name,access_token,instagram_business_account{id,username,profile_picture_url}'
+    )
+    pagesUrl.searchParams.set('access_token', accessToken)
+
     const pagesData = await graphRequest<{
       data?: Array<{
-        instagram_business_account?: {
-          id?: string
-          username?: string
-          profile_picture_url?: string
-        }
+        id?: string
+        name?: string
+        access_token?: string
+        instagram_business_account?: IgEdgeNode
       }>
     }>(pagesUrl.toString(), {}, 'fetch_pages_ig_account')
 
-    const igAccount = pagesData.data?.find(
-      (page) => page.instagram_business_account?.id
+    const pageIg = pagesData.data?.find(
+      (page) => Boolean(page.instagram_business_account?.id)
     )?.instagram_business_account
 
-    if (igAccount?.id && igAccount?.username) {
+    if (pageIg?.id && pageIg.username?.trim()) {
       return {
-        igUserId: String(igAccount.id),
-        username: String(igAccount.username),
-        profilePicUrl: igAccount.profile_picture_url ?? null,
+        igUserId: String(pageIg.id),
+        username: pageIg.username.trim(),
+        profilePicUrl: pageIg.profile_picture_url ?? null,
       }
     }
-  } catch {
-    // Fall through to direct /me lookup if token is scoped directly to Instagram
+
+    if (pageIg?.id) {
+      const hydrated = await fetchIgProfileDetails(
+        String(pageIg.id),
+        accessToken,
+        pageIg.username
+      )
+      if (hydrated) return hydrated
+    }
+
+    console.error('[Instagram OAuth] No Instagram account found', {
+      assignedEdgeSucceeded: assignedSucceeded,
+      assignedCount: assignedNodes.length,
+      pagesCount: pagesData.data?.length ?? 0,
+    })
+  } catch (err) {
+    console.error('[Instagram OAuth] Classic /me/accounts fallback failed', {
+      assignedEdgeSucceeded: assignedSucceeded,
+      assignedCount: assignedNodes.length,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    })
   }
 
-  const meUrl = new URL(`${GRAPH_BASE}/me`)
-  meUrl.searchParams.set('fields', 'id,username,profile_picture_url')
-  meUrl.searchParams.set('access_token', accessToken)
-
-  const me = await graphRequest<{
-    id?: string
-    username?: string
-    profile_picture_url?: string
-  }>(meUrl.toString(), {}, 'fetch_me_ig_account')
-
-  if (!me.id || !me.username) {
-    throw new Error(
-      'No Instagram Professional account found. Ensure your account is Public Professional and linked.'
-    )
-  }
-
-  return {
-    igUserId: String(me.id),
-    username: String(me.username),
-    profilePicUrl: me.profile_picture_url ?? null,
-  }
+  throw new NoInstagramAccountError()
 }
 
 export async function subscribeAccountWebhooks(

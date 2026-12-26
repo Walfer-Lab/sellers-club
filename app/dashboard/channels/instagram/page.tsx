@@ -21,6 +21,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   config_missing: 'Instagram login URL is not configured yet.',
   invalid_state: 'Security check failed. Please try connecting again.',
   missing_code: 'Instagram did not return an authorization code. Please try again.',
+  no_instagram_account:
+    'No Instagram Professional account was shared during login. Make sure your account is switched to Creator or Business and select it in Meta’s popup.',
   save_failed: 'Could not save your connected Instagram account.',
   oauth_failed: 'Could not connect Instagram. Check your Meta app settings and try again.',
 }
