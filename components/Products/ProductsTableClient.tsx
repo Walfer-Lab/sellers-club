@@ -1,27 +1,27 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
-  ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
+  Copy01Icon,
   Delete02Icon,
   File02Icon,
-  FileEditIcon,
-  FilterHorizontalIcon,
+  LinkSquare02Icon,
   Loading03Icon,
-  MoreHorizontalIcon,
+  PencilEdit02Icon,
   PlusSignIcon,
   Search01Icon,
-  Share05Icon,
-  Sorting01Icon,
-  ViewIcon,
 } from '@hugeicons/core-free-icons'
 import { deleteSellerProduct, toggleProductLive } from '@/app/actions/Products'
+import MacModal from '@/components/UI/MacModal'
+import Select, { type SelectOption } from '@/components/UI/Select'
+import { useToast } from '@/components/UI/MacUIProvider'
+import { formatInr } from '@/lib/dashboard/analyticsData'
 import {
   trackSellerButtonClick,
   trackSellerProductPublished,
@@ -37,8 +37,12 @@ export interface SellerProductRow {
   image_urls: string[] | null
   asset_url: string | null
   views: number
+  sales_count: number
+  revenue: number
   created_at: string
 }
+
+type SortKey = 'newest' | 'name_asc' | 'price_asc' | 'price_desc'
 
 interface ProductsTableClientProps {
   products: SellerProductRow[]
@@ -47,21 +51,26 @@ interface ProductsTableClientProps {
   perPage: number
   initialQuery: string
   initialStatus: 'all' | 'live' | 'draft'
-  initialSort: 'newest' | 'name_asc' | 'price_asc' | 'price_desc'
+  initialSort: SortKey
+  statusCounts: {
+    all: number
+    live: number
+    draft: number
+  }
 }
 
-const STATUS_LABELS: Record<'all' | 'live' | 'draft', string> = {
-  all: 'Show All Products',
-  live: 'Published Only',
-  draft: 'Hidden Only',
-}
+const TABS: Array<{ key: 'all' | 'live' | 'draft'; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'live', label: 'Live' },
+  { key: 'draft', label: 'Draft' },
+]
 
-const SORT_LABELS: Record<'newest' | 'name_asc' | 'price_asc' | 'price_desc', string> = {
-  newest: 'Sort by newest',
-  name_asc: 'Sort by name A-Z',
-  price_asc: 'Price: low to high',
-  price_desc: 'Price: high to low',
-}
+const SORT_OPTIONS: SelectOption<SortKey>[] = [
+  { value: 'newest', label: 'Newest' },
+  { value: 'name_asc', label: 'Name A–Z' },
+  { value: 'price_asc', label: 'Price: Low to High' },
+  { value: 'price_desc', label: 'Price: High to Low' },
+]
 
 export default function ProductsTableClient({
   products,
@@ -71,24 +80,18 @@ export default function ProductsTableClient({
   initialQuery,
   initialStatus,
   initialSort,
+  statusCounts,
 }: ProductsTableClientProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const toast = useToast()
 
   const [searchValue, setSearchValue] = useState(initialQuery)
   const [prevQuery, setPrevQuery] = useState(initialQuery)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
-  const [statusMenuOpen, setStatusMenuOpen] = useState(false)
-  const [sortMenuOpen, setSortMenuOpen] = useState(false)
-  const [perPageMenuOpen, setPerPageMenuOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<SellerProductRow | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [isNavigating, startTransition] = useTransition()
-
-  const toolbarRef = useRef<HTMLDivElement>(null)
-  const paginationRef = useRef<HTMLDivElement>(null)
 
   if (initialQuery !== prevQuery) {
     setPrevQuery(initialQuery)
@@ -99,11 +102,8 @@ export default function ProductsTableClient({
     if (searchValue === initialQuery) return
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams(searchParams.toString())
-      if (searchValue.trim()) {
-        params.set('q', searchValue.trim())
-      } else {
-        params.delete('q')
-      }
+      if (searchValue.trim()) params.set('q', searchValue.trim())
+      else params.delete('q')
       params.delete('page')
       const qs = params.toString()
       startTransition(() => {
@@ -112,24 +112,6 @@ export default function ProductsTableClient({
     }, 300)
     return () => window.clearTimeout(timer)
   }, [searchValue, initialQuery, pathname, router, searchParams])
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (toolbarRef.current && !toolbarRef.current.contains(target)) {
-        setStatusMenuOpen(false)
-        setSortMenuOpen(false)
-      }
-      if (paginationRef.current && !paginationRef.current.contains(target)) {
-        setPerPageMenuOpen(false)
-      }
-      if (!(target as HTMLElement)?.closest?.('[data-row-menu]')) {
-        setOpenMenuId(null)
-      }
-    }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [])
 
   const updateParams = (updates: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -144,65 +126,61 @@ export default function ProductsTableClient({
   }
 
   const totalPages = Math.max(1, Math.ceil(totalCount / perPage))
-  const allVisibleSelected =
-    products.length > 0 && products.every((p) => selectedIds.includes(p.id))
-
-  const toggleAllVisible = () => {
-    if (allVisibleSelected) {
-      setSelectedIds([])
-    } else {
-      setSelectedIds(products.map((p) => p.id))
-    }
-  }
-
-  const toggleOne = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    )
-  }
 
   const handleToggleLive = async (product: SellerProductRow) => {
     setBusyId(product.id)
-    setOpenMenuId(null)
     const nextLive = !product.is_live
     const res = await toggleProductLive(product.id, nextLive)
-    if (!res?.error) {
+    if (res?.error) {
+      toast.error(res.error)
+    } else {
       trackSellerProductPublished({
         productId: product.id,
         isLive: nextLive,
         category: product.category,
       })
+      toast.success(nextLive ? 'Product is now live.' : 'Moved to draft.')
     }
     setBusyId(null)
     router.refresh()
+  }
+
+  const handleCopyCheckoutLink = async (productId: string) => {
+    const url = `https://metricmart.in/a/${productId}`
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success('Buying link copied.')
+    } catch {
+      toast.error('Could not copy link.')
+    }
   }
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return
     setBusyId(deleteTarget.id)
-    await deleteSellerProduct(deleteTarget.id)
+    const res = await deleteSellerProduct(deleteTarget.id)
     setBusyId(null)
+    if (res?.error) {
+      toast.error(res.error)
+      return
+    }
+    toast.success('Product deleted.')
     setDeleteTarget(null)
     router.refresh()
   }
 
-  const pageNumbers = (() => {
-    const pages: number[] = []
-    const start = Math.max(1, currentPage - 2)
-    const end = Math.min(totalPages, start + 4)
-    for (let i = Math.max(1, end - 4); i <= end; i += 1) {
-      pages.push(i)
-    }
-    return pages
-  })()
-
   return (
-    <div className="px-4 sm:px-7 py-6 flex flex-col gap-5 font-general min-h-[calc(100vh-2rem)]">
-      {/* Header Row */}
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="font-cabinet text-2xl sm:text-[26px] font-bold tracking-tight text-neutral-950">
-          Products
-        </h1>
+    <div className="space-y-5 w-full min-w-0">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+            Products
+          </h1>
+          <p className="text-[13px] text-[#6E6E73] mt-0.5">
+            Add products, update prices, and share your buying links.
+          </p>
+        </div>
+
         <Link
           href="/dashboard/products/new"
           onClick={() =>
@@ -211,351 +189,218 @@ export default function ProductsTableClient({
               location: 'seller_products_header',
             })
           }
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-neutral-950 text-white text-xs sm:text-[13px] font-semibold hover:bg-neutral-800 transition-colors whitespace-nowrap shrink-0"
+          className="ui-btn-primary self-start sm:self-auto"
         >
-          <HugeiconsIcon icon={PlusSignIcon} size={15} strokeWidth={2.2} />
-          <span>Add Product</span>
+          <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} />
+          <span>New Product</span>
         </Link>
-      </div>
+      </header>
 
-      {/* Filter & Search Toolbar */}
-      <div
-        ref={toolbarRef}
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-      >
-        <div className="relative flex-1 max-w-md">
-          <HugeiconsIcon
-            icon={isNavigating ? Loading03Icon : Search01Icon}
-            size={16}
-            className={`absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none ${
-              isNavigating ? 'animate-spin text-neutral-700' : ''
-            }`}
-          />
-          <input
-            type="text"
-            value={searchValue}
-            onChange={(e) => setSearchValue(e.target.value)}
-            placeholder="Search products"
-            aria-label="Search products"
-            className="w-full pl-9 pr-4 py-2 rounded-full border border-gray-200 bg-white text-[13px] font-medium text-neutral-900 placeholder:text-neutral-400 outline-none focus:border-neutral-400 transition-colors"
-          />
+      {/* Status Tabs + Search & Sort */}
+      <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+        <div className="inline-flex items-center p-0.5 rounded-[10px] bg-[#F2F2F7] self-start shrink-0">
+          {TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() =>
+                updateParams({
+                  status: tab.key === 'all' ? null : tab.key,
+                  page: null,
+                })
+              }
+              className={`px-2.5 h-7 rounded-[8px] text-[12.5px] font-medium border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 cursor-pointer transition-colors whitespace-nowrap ${
+                initialStatus === tab.key
+                  ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+              }`}
+            >
+              {tab.label}{' '}
+              <span className="text-[11px] text-[#86868B] tabular-nums ml-0.5">
+                {statusCounts[tab.key]}
+              </span>
+            </button>
+          ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {/* Status Filter Pill */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setSortMenuOpen(false)
-                setStatusMenuOpen((o) => !o)
-              }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-gray-200 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-800 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <HugeiconsIcon icon={FilterHorizontalIcon} size={14} />
-              <span>{STATUS_LABELS[initialStatus]}</span>
-            </button>
-
-            {statusMenuOpen && (
-              <div className="absolute right-0 top-11 w-44 rounded-2xl bg-white border border-gray-200 shadow-lg p-1.5 z-30 flex flex-col gap-0.5">
-                {(['all', 'live', 'draft'] as const).map((statusKey) => (
-                  <button
-                    key={statusKey}
-                    type="button"
-                    onClick={() => {
-                      setStatusMenuOpen(false)
-                      updateParams({
-                        status: statusKey === 'all' ? null : statusKey,
-                        page: null,
-                      })
-                    }}
-                    className={`text-left px-3 py-2 rounded-xl text-xs font-medium cursor-pointer transition-colors ${
-                      initialStatus === statusKey
-                        ? 'bg-neutral-100 text-neutral-950 font-semibold'
-                        : 'text-neutral-600 hover:bg-neutral-50'
-                    }`}
-                  >
-                    {STATUS_LABELS[statusKey]}
-                  </button>
-                ))}
-              </div>
-            )}
+        <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="relative flex-1 md:flex-none md:w-64 min-w-0">
+            <HugeiconsIcon
+              icon={isNavigating ? Loading03Icon : Search01Icon}
+              size={14}
+              className={`absolute left-3 top-1/2 -translate-y-1/2 text-[#6E6E73] pointer-events-none ${
+                isNavigating ? 'animate-spin' : ''
+              }`}
+            />
+            <input
+              type="text"
+              value={searchValue}
+              onChange={(e) => setSearchValue(e.target.value)}
+              placeholder="Search products..."
+              aria-label="Search products"
+              className="ui-input h-8 w-full pl-8 pr-3 text-[13px]"
+            />
           </div>
 
-          {/* Sort Pill */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setStatusMenuOpen(false)
-                setSortMenuOpen((o) => !o)
-              }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-gray-200 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-800 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <HugeiconsIcon icon={Sorting01Icon} size={14} />
-              <span>{SORT_LABELS[initialSort]}</span>
-            </button>
-
-            {sortMenuOpen && (
-              <div className="absolute right-0 top-11 w-48 rounded-2xl bg-white border border-gray-200 shadow-lg p-1.5 z-30 flex flex-col gap-0.5">
-                {(['newest', 'name_asc', 'price_asc', 'price_desc'] as const).map(
-                  (sortKey) => (
-                    <button
-                      key={sortKey}
-                      type="button"
-                      onClick={() => {
-                        setSortMenuOpen(false)
-                        updateParams({
-                          sort: sortKey === 'newest' ? null : sortKey,
-                          page: null,
-                        })
-                      }}
-                      className={`text-left px-3 py-2 rounded-xl text-xs font-medium cursor-pointer transition-colors ${
-                        initialSort === sortKey
-                          ? 'bg-neutral-100 text-neutral-950 font-semibold'
-                          : 'text-neutral-600 hover:bg-neutral-50'
-                      }`}
-                    >
-                      {SORT_LABELS[sortKey]}
-                    </button>
-                  )
-                )}
-              </div>
-            )}
-          </div>
+          <Select<SortKey>
+            ariaLabel="Sort products"
+            value={initialSort}
+            onChange={(nextSort) =>
+              updateParams({
+                sort: nextSort === 'newest' ? null : nextSort,
+                page: null,
+              })
+            }
+            options={SORT_OPTIONS}
+            size="sm"
+            align="right"
+            className="w-32 sm:w-36 shrink-0"
+          />
         </div>
       </div>
 
-      {/* Products Table Card or Monochrome B&W Empty State */}
+      {/* Product Table / Mobile Cards */}
       {products.length === 0 ? (
-        <div className="flex-1 rounded-2xl border border-gray-200/80 bg-[#FAFAFA] py-16 px-4 flex flex-col items-center justify-center text-center gap-4">
-          <Image
-            src="/illustrations/empty-products.svg"
-            alt="No products yet"
-            width={200}
-            height={140}
-            className="w-44 h-auto"
-          />
-          <div>
-            <h2 className="font-cabinet text-lg font-bold tracking-tight text-neutral-950">
-              {initialQuery || initialStatus !== 'all'
-                ? 'No matching products'
-                : 'No products uploaded yet'}
-            </h2>
-            <p className="text-xs sm:text-sm font-medium text-neutral-500 mt-1 max-w-xs mx-auto">
-              {initialQuery || initialStatus !== 'all'
-                ? 'Try clearing your search term or status filter.'
-                : 'Upload your first .zip bundle (under 50 MB) to start selling on Metricmart.'}
-            </p>
-          </div>
-          {initialQuery || initialStatus !== 'all' ? (
-            <button
-              type="button"
-              onClick={() => updateParams({ q: null, status: null, page: null })}
-              className="px-4 py-2 rounded-full border border-gray-300 bg-white text-xs font-semibold text-neutral-900 hover:bg-neutral-50 cursor-pointer"
-            >
-              Reset filters
-            </button>
-          ) : (
-            <Link
-              href="/dashboard/products/new"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800 transition-colors"
-            >
-              <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.2} />
-              <span>Add Product</span>
-            </Link>
-          )}
+        <div className="ui-card px-5 py-14 text-center space-y-1">
+          <p className="text-[13.5px] font-medium text-[#1D1D1F]">
+            {initialQuery || initialStatus !== 'all' ? 'No matching products' : 'No products yet'}
+          </p>
+          <p className="text-[12.5px] text-[#6E6E73] max-w-sm mx-auto">
+            {initialQuery || initialStatus !== 'all'
+              ? 'Try another search term or switch tabs.'
+              : 'Upload your first .zip product file to start selling.'}
+          </p>
         </div>
       ) : (
-        <div className="rounded-2xl border border-gray-200/80 bg-white overflow-visible">
-          <div className="overflow-x-auto sm:overflow-visible scrollbar-none">
-            <table className="w-full text-left border-collapse min-w-[640px]">
+        <div className="ui-card overflow-hidden">
+          <div className="hidden lg:block overflow-x-auto">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#FAFAFA] border-b border-gray-200/80 text-[12px] font-semibold text-neutral-500">
-                  <th className="w-11 py-3.5 pl-4 pr-2 rounded-tl-2xl">
-                    <input
-                      type="checkbox"
-                      checked={allVisibleSelected}
-                      onChange={toggleAllVisible}
-                      aria-label="Select all visible products"
-                      className="w-4 h-4 rounded border-gray-300 accent-neutral-950 cursor-pointer"
-                    />
-                  </th>
-                  <th className="py-3.5 px-3">Product</th>
-                  <th className="py-3.5 px-3">Status</th>
-                  <th className="py-3.5 px-3">Price</th>
-                  <th className="py-3.5 px-3">File &amp; Views</th>
-                  <th className="w-14 py-3.5 pr-4 pl-2 text-right rounded-tr-2xl" />
+                <tr className="border-b border-[#E5E5EA] bg-[#F5F5F7] text-[11.5px] font-medium text-[#6E6E73]">
+                  <th className="px-4 py-2">Product</th>
+                  <th className="px-3 py-2">Price</th>
+                  <th className="px-3 py-2">Sales</th>
+                  <th className="px-3 py-2">Total</th>
+                  <th className="px-3 py-2">Visibility</th>
+                  <th className="px-4 py-2 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-sm">
-                {products.map((product, rowIdx) => {
+              <tbody className="divide-y divide-[#E5E5EA] text-[13px] leading-snug">
+                {products.map((product) => {
                   const thumb =
                     Array.isArray(product.image_urls) && product.image_urls.length > 0
                       ? product.image_urls[0]
                       : null
-                  const isZipLinked = Boolean(
-                    product.asset_url &&
-                      product.asset_url.startsWith('storage://product-assets/')
-                  )
-                  const openUpward = products.length > 2 && rowIdx >= products.length - 2
 
                   return (
                     <tr
                       key={product.id}
-                      className={`hover:bg-neutral-50/80 transition-colors ${
+                      className={`hover:bg-[#FAFAFC] transition-colors ${
                         busyId === product.id ? 'opacity-50 pointer-events-none' : ''
                       }`}
                     >
-                      <td className="py-3.5 pl-4 pr-2">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(product.id)}
-                          onChange={() => toggleOne(product.id)}
-                          aria-label={`Select ${product.title}`}
-                          className="w-4 h-4 rounded border-gray-300 accent-neutral-950 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-3.5 px-3">
+                      <td className="px-4 py-2.5">
                         <Link
                           href={`/dashboard/products/edit/${product.id}`}
                           className="flex items-center gap-3 group min-w-0"
                         >
-                          <div className="w-10 h-10 rounded-xl bg-neutral-100 border border-gray-200/80 overflow-hidden shrink-0 flex items-center justify-center">
+                          <div className="w-9 h-9 rounded-[7px] bg-[#F5F5F7] overflow-hidden shrink-0 flex items-center justify-center">
                             {thumb ? (
                               <Image
                                 src={thumb}
                                 alt={product.title}
-                                width={40}
-                                height={40}
+                                width={36}
+                                height={36}
+                                unoptimized
                                 loading="lazy"
                                 decoding="async"
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <HugeiconsIcon
-                                icon={File02Icon}
-                                size={17}
-                                className="text-neutral-400"
-                              />
+                              <HugeiconsIcon icon={File02Icon} size={15} className="text-[#6E6E73]" />
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-[13px] font-semibold text-neutral-900 group-hover:underline truncate max-w-[240px]">
+                            <p className="font-medium text-[#1D1D1F] group-hover:text-[#0071E3] truncate max-w-[260px]">
                               {product.title}
                             </p>
-                            {product.category && (
-                              <p className="text-[11px] font-medium text-neutral-400 truncate">
-                                {product.category}
-                              </p>
-                            )}
+                            <p className="text-[11.5px] text-[#6E6E73] truncate">
+                              {product.category || 'Digital Product'}
+                            </p>
                           </div>
                         </Link>
                       </td>
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                            product.is_live
-                              ? 'bg-[#ECFDF3] text-[#15803D]'
-                              : 'bg-neutral-100 text-neutral-600'
-                          }`}
-                        >
-                          {product.is_live ? 'Published' : 'Hidden'}
-                        </span>
+                      <td className="px-3 py-2.5 font-medium text-[#1D1D1F] tabular-nums whitespace-nowrap">
+                        {formatInr(product.price, 2)}
                       </td>
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="text-[13px] font-semibold text-neutral-900">
-                          ₹{Number(product.price).toLocaleString('en-IN')}
-                        </span>
-                        {product.discount > 0 && (
-                          <span className="ml-1.5 text-[11px] font-medium text-neutral-400">
-                            -{product.discount}%
-                          </span>
-                        )}
+                      <td className="px-3 py-2.5 text-[#1D1D1F] tabular-nums whitespace-nowrap">
+                        {product.sales_count.toLocaleString('en-IN')}
                       </td>
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <div className="flex items-center gap-2 text-[12px] font-medium text-neutral-600">
-                          <span
-                            className={`px-2 py-0.5 rounded-md border text-[11px] ${
-                              isZipLinked
-                                ? 'bg-white border-gray-200 text-neutral-800'
-                                : 'bg-amber-50 border-amber-200 text-amber-800'
+                      <td className="px-3 py-2.5 font-medium text-[#1D1D1F] tabular-nums whitespace-nowrap">
+                        {formatInr(product.revenue, 2)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={product.is_live}
+                            aria-label={`Toggle ${product.title} visibility`}
+                            onClick={() => handleToggleLive(product)}
+                            className={`relative inline-flex h-4.5 w-8 items-center rounded-full border-0 transition-colors cursor-pointer shrink-0 ${
+                              product.is_live ? 'bg-[#0071E3]' : 'bg-[#D2D2D7]'
                             }`}
                           >
-                            {isZipLinked ? 'ZIP stored' : 'Needs ZIP'}
-                          </span>
-                          <span className="text-neutral-300">·</span>
-                          <span className="inline-flex items-center gap-1 text-neutral-500">
-                            <HugeiconsIcon icon={ViewIcon} size={13} />
-                            {Number(product.views || 0).toLocaleString('en-IN')}
+                            <span
+                              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                                product.is_live ? 'translate-x-[16px]' : 'translate-x-[2px]'
+                              }`}
+                            />
+                          </button>
+                          <span className="text-[12px] font-medium text-[#515154]">
+                            {product.is_live ? 'Live' : 'Draft'}
                           </span>
                         </div>
                       </td>
-                      <td className="py-3.5 pr-4 pl-2 text-right relative" data-row-menu>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenMenuId((prev) =>
-                              prev === product.id ? null : product.id
-                            )
-                          }
-                          aria-label={`Actions for ${product.title}`}
-                          className="w-8 h-8 rounded-full border border-gray-200 bg-white hover:bg-neutral-100 inline-flex items-center justify-center text-neutral-600 cursor-pointer transition-colors"
-                        >
-                          <HugeiconsIcon
-                            icon={busyId === product.id ? Loading03Icon : MoreHorizontalIcon}
-                            size={16}
-                            className={busyId === product.id ? 'animate-spin' : ''}
-                          />
-                        </button>
-
-                        {openMenuId === product.id && (
-                          <div
-                            className={`absolute right-4 w-44 rounded-2xl bg-white border border-gray-200 shadow-xl p-1.5 z-40 flex flex-col gap-0.5 text-left text-xs font-medium ${
-                              openUpward ? 'bottom-12' : 'top-12'
-                            }`}
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCheckoutLink(product.id)}
+                            title="Copy buying link"
+                            aria-label={`Copy buying link for ${product.title}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] border-0 transition-colors cursor-pointer"
                           >
-                            <Link
-                              href={`/dashboard/products/edit/${product.id}`}
-                              onClick={() => setOpenMenuId(null)}
-                              className="flex items-center gap-2 px-3 py-2 rounded-xl text-neutral-700 hover:bg-neutral-100"
-                            >
-                              <HugeiconsIcon icon={FileEditIcon} size={15} />
-                              <span>Edit Product</span>
-                            </Link>
-                            <a
-                              href={`https://metricmart.in/a/${product.id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={() => setOpenMenuId(null)}
-                              className="flex items-center gap-2 px-3 py-2 rounded-xl text-neutral-700 hover:bg-neutral-100"
-                            >
-                              <HugeiconsIcon icon={Share05Icon} size={15} />
-                              <span>View on Store</span>
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleLive(product)}
-                              className="flex items-center gap-2 px-3 py-2 rounded-xl text-neutral-700 hover:bg-neutral-100 cursor-pointer text-left"
-                            >
-                              <HugeiconsIcon icon={ViewIcon} size={15} />
-                              <span>
-                                {product.is_live ? 'Hide Product' : 'Publish Product'}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuId(null)
-                                setDeleteTarget(product)
-                              }}
-                              className="flex items-center gap-2 px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 cursor-pointer text-left"
-                            >
-                              <HugeiconsIcon icon={Delete02Icon} size={15} />
-                              <span>Delete</span>
-                            </button>
-                          </div>
-                        )}
+                            <HugeiconsIcon icon={Copy01Icon} size={14} strokeWidth={1.75} />
+                          </button>
+                          <Link
+                            href={`/dashboard/products/edit/${product.id}`}
+                            title="Edit product"
+                            aria-label={`Edit ${product.title}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] transition-colors"
+                          >
+                            <HugeiconsIcon icon={PencilEdit02Icon} size={14} strokeWidth={1.75} />
+                          </Link>
+                          <a
+                            href={`https://metricmart.in/a/${product.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Open store page"
+                            aria-label={`Preview ${product.title}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] transition-colors"
+                          >
+                            <HugeiconsIcon icon={LinkSquare02Icon} size={14} strokeWidth={1.75} />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(product)}
+                            title="Delete product"
+                            aria-label={`Delete ${product.title}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#D70015] border-0 transition-colors cursor-pointer"
+                          >
+                            <HugeiconsIcon icon={Delete02Icon} size={14} strokeWidth={1.75} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   )
@@ -563,134 +408,178 @@ export default function ProductsTableClient({
               </tbody>
             </table>
           </div>
+
+          {/* Mobile / Tablet Stacked Cards */}
+          <div className="lg:hidden divide-y divide-[#E5E5EA]">
+            {products.map((product) => {
+              const thumb =
+                Array.isArray(product.image_urls) && product.image_urls.length > 0
+                  ? product.image_urls[0]
+                  : null
+
+              return (
+                <div
+                  key={product.id}
+                  className={`p-3.5 space-y-3 ${
+                    busyId === product.id ? 'opacity-50 pointer-events-none' : ''
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-[8px] bg-[#F5F5F7] overflow-hidden shrink-0 flex items-center justify-center">
+                      {thumb ? (
+                        <Image
+                          src={thumb}
+                          alt={product.title}
+                          width={40}
+                          height={40}
+                          unoptimized
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <HugeiconsIcon icon={File02Icon} size={16} className="text-[#6E6E73]" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-[13px] font-medium text-[#1D1D1F] truncate min-w-0">
+                          {product.title}
+                        </p>
+                        <span className="text-[13px] font-semibold text-[#1D1D1F] tabular-nums shrink-0">
+                          {formatInr(product.price, 2)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[12px] text-[#6E6E73]">
+                        <span className="truncate">
+                          {product.sales_count} {product.sales_count === 1 ? 'sale' : 'sales'} · {formatInr(product.revenue, 2)} total
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 shrink-0">
+                          <span className="text-[11.5px] font-medium text-[#515154]">
+                            {product.is_live ? 'Live' : 'Draft'}
+                          </span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={product.is_live}
+                            aria-label={`Toggle ${product.title}`}
+                            onClick={() => handleToggleLive(product)}
+                            className={`relative inline-flex h-4.5 w-8 items-center rounded-full border-0 transition-colors cursor-pointer ${
+                              product.is_live ? 'bg-[#0071E3]' : 'bg-[#D2D2D7]'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                                product.is_live ? 'translate-x-[16px]' : 'translate-x-[2px]'
+                              }`}
+                            />
+                          </button>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCheckoutLink(product.id)}
+                      className="ui-btn-secondary flex-1"
+                    >
+                      <HugeiconsIcon icon={Copy01Icon} size={13} className="text-[#6E6E73]" />
+                      <span>Copy link</span>
+                    </button>
+                    <Link
+                      href={`/dashboard/products/edit/${product.id}`}
+                      className="ui-btn-secondary flex-1"
+                    >
+                      <HugeiconsIcon icon={PencilEdit02Icon} size={13} className="text-[#6E6E73]" />
+                      <span>Edit</span>
+                    </Link>
+                    <a
+                      href={`https://metricmart.in/a/${product.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ui-btn-secondary px-2.5"
+                      aria-label={`Open ${product.title}`}
+                    >
+                      <HugeiconsIcon icon={LinkSquare02Icon} size={13} className="text-[#6E6E73]" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(product)}
+                      className="ui-btn-danger px-2.5"
+                      aria-label={`Delete ${product.title}`}
+                    >
+                      <HugeiconsIcon icon={Delete02Icon} size={13} />
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
         </div>
       )}
 
-      {/* Pagination Footer (Matching Reference UI) */}
-      {totalCount > 0 && (
-        <div
-          ref={paginationRef}
-          className="mt-auto pt-2 flex flex-wrap items-center justify-between gap-3 text-xs font-medium text-neutral-500"
-        >
-          <span>
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between text-[12.5px] text-[#6E6E73]">
+          <span className="tabular-nums">
             Page {currentPage} of {totalPages}
           </span>
-
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={currentPage <= 1}
               onClick={() => updateParams({ page: String(currentPage - 1) })}
-              aria-label="Previous page"
-              className="w-8 h-8 rounded-full border border-gray-200 bg-white hover:bg-neutral-100 disabled:opacity-40 inline-flex items-center justify-center text-neutral-700 cursor-pointer disabled:cursor-default"
+              className="ui-btn-secondary"
             >
-              <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
+              <HugeiconsIcon icon={ArrowLeft01Icon} size={13} />
+              <span>Previous</span>
             </button>
-
-            {pageNumbers.map((num) => (
-              <button
-                key={num}
-                type="button"
-                onClick={() =>
-                  updateParams({ page: num === 1 ? null : String(num) })
-                }
-                className={`w-8 h-8 rounded-full text-xs font-semibold inline-flex items-center justify-center cursor-pointer transition-colors ${
-                  num === currentPage
-                    ? 'bg-neutral-950 text-white'
-                    : 'border border-gray-200 bg-white text-neutral-700 hover:bg-neutral-100'
-                }`}
-              >
-                {num}
-              </button>
-            ))}
-
             <button
               type="button"
               disabled={currentPage >= totalPages}
               onClick={() => updateParams({ page: String(currentPage + 1) })}
-              aria-label="Next page"
-              className="w-8 h-8 rounded-full border border-gray-200 bg-white hover:bg-neutral-100 disabled:opacity-40 inline-flex items-center justify-center text-neutral-700 cursor-pointer disabled:cursor-default"
+              className="ui-btn-secondary"
             >
-              <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
+              <span>Next</span>
+              <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
             </button>
           </div>
+        </div>
+      )}
 
-          <div className="relative">
+      <MacModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        modalId="delete-product-confirm"
+        title="Delete product?"
+        subtitle={
+          deleteTarget
+            ? `"${deleteTarget.title}" will be removed from your store.`
+            : undefined
+        }
+        size="sm"
+        footer={
+          <>
+            <button type="button" onClick={() => setDeleteTarget(null)} className="ui-btn-secondary">
+              Cancel
+            </button>
             <button
               type="button"
-              onClick={() => setPerPageMenuOpen((o) => !o)}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-700 cursor-pointer"
+              disabled={Boolean(deleteTarget && busyId === deleteTarget.id)}
+              onClick={handleConfirmDelete}
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-[10px] bg-[#D70015] text-white text-[13px] font-medium border-0 outline-none hover:bg-[#B80012] disabled:bg-[#F2F2F7] disabled:text-[#AEAEB2] cursor-pointer"
             >
-              <span>{perPage} Data per row</span>
-              <HugeiconsIcon icon={ArrowDown01Icon} size={13} />
+              <HugeiconsIcon icon={Delete02Icon} size={13} />
+              <span>Delete</span>
             </button>
-
-            {perPageMenuOpen && (
-              <div className="absolute right-0 bottom-10 w-36 rounded-2xl bg-white border border-gray-200 shadow-lg p-1.5 z-30 flex flex-col gap-0.5">
-                {[6, 10, 20].map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => {
-                      setPerPageMenuOpen(false)
-                      updateParams({ perPage: String(size), page: null })
-                    }}
-                    className={`text-left px-3 py-1.5 rounded-xl text-xs cursor-pointer ${
-                      perPage === size
-                        ? 'bg-neutral-100 font-semibold text-neutral-950'
-                        : 'text-neutral-600 hover:bg-neutral-50'
-                    }`}
-                  >
-                    {size} per page
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-black/30 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setDeleteTarget(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl bg-white border border-gray-200 p-5 shadow-2xl flex flex-col gap-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div>
-              <h3 className="font-cabinet text-lg font-bold text-neutral-950">
-                Delete product?
-              </h3>
-              <p className="text-xs font-medium text-neutral-500 mt-1">
-                &ldquo;{deleteTarget.title}&rdquo; will be removed from your catalog.
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-full border border-gray-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={busyId === deleteTarget.id}
-                onClick={handleConfirmDelete}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-50 cursor-pointer"
-              >
-                {busyId === deleteTarget.id && (
-                  <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin" />
-                )}
-                <span>{busyId === deleteTarget.id ? 'Deleting...' : 'Delete'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </>
+        }
+      >
+        <p className="text-[13px] text-[#6E6E73]">
+          Past customer orders for this product will stay in your order history.
+        </p>
+      </MacModal>
     </div>
   )
 }

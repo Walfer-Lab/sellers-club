@@ -2,22 +2,24 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import Image from 'next/image'
+import { useRouter } from 'next/navigation'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
+  ArrowUpRight01Icon,
   BankIcon,
-  CreditCardIcon,
-  MoneyReceive01Icon,
-  RupeeShieldIcon,
+  Clock01Icon,
+  PlusSignIcon,
+  Wallet01Icon,
 } from '@hugeicons/core-free-icons'
-import {
-  EarningsCard,
-  Last30DaysCard,
-  TotalSalesCard,
-} from '@/modules/analytics/AnalyticsStats'
 import PaymentsReceipt, {
   type WithdrawalRequest,
 } from '@/components/Payments/PaymentsReceipt'
+import InfoTip from '@/components/UI/InfoTip'
+import { formatInr } from '@/lib/dashboard/analyticsData'
+import type {
+  MaskedPayoutAccount,
+  VerificationStatus,
+} from '@/lib/payouts/bankSchema'
 
 const AddPaymentMethod = dynamic(
   () => import('@/components/Payments/AddPaymentMethod'),
@@ -28,154 +30,216 @@ const WithdrawAmount = dynamic(
   { ssr: false }
 )
 
+const STATUS_META: Record<VerificationStatus, { label: string; dot: string; text: string }> = {
+  verified: { label: 'Verified', dot: 'bg-emerald-500', text: 'text-emerald-700' },
+  pending: { label: 'Under review', dot: 'bg-amber-500', text: 'text-amber-700' },
+  rejected: { label: 'Action needed', dot: 'bg-red-500', text: 'text-red-700' },
+  unverified: { label: 'Not added', dot: 'bg-slate-400', text: 'text-[#6E6E73]' },
+}
+
 export default function PaymentsClient({
   initialBalance,
+  initialPendingSettlement,
   initialTotalWithdrawn,
-  initialEarningsLast30Days,
-  initialTotalSales,
+  initialAccount,
   initialPayments,
 }: {
   initialBalance: number
+  initialPendingSettlement: number
   initialTotalWithdrawn: number
-  initialEarningsLast30Days: number
-  initialTotalSales: number
+  initialAccount: MaskedPayoutAccount | null
   initialPayments: WithdrawalRequest[]
 }) {
+  const router = useRouter()
+  const [account, setAccount] = useState<MaskedPayoutAccount | null>(initialAccount)
+  const [payments, setPayments] = useState<WithdrawalRequest[]>(initialPayments)
+  const [balance, setBalance] = useState(initialBalance)
+  const [pendingSettlement, setPendingSettlement] = useState(initialPendingSettlement)
   const [showAddPaymentMethod, setShowAddPaymentMethod] = useState(false)
   const [showWithdrawAmount, setShowWithdrawAmount] = useState(false)
 
-  const formatBalance = (n: number) => {
-    if (n >= 1_000_000) return `₹${(n / 1_000_000).toFixed(1)}M`
-    if (n >= 1_000) return `₹${(n / 1_000).toFixed(1)}K`
-    return `₹${n.toLocaleString('en-IN')}`
-  }
+  const statusMeta = STATUS_META[account?.verification_status ?? 'unverified']
+  const isRejected = account?.verification_status === 'rejected'
+  const withdrawDisabledReason = !account
+    ? 'Add a bank account below to enable withdrawals'
+    : isRejected
+      ? 'Update your bank details below to enable withdrawals'
+      : balance < 1
+        ? 'You need at least ₹1.00 ready to withdraw'
+        : null
 
   return (
-    <main className="px-4 sm:px-7 py-6 space-y-6 font-general">
-      <div>
-        <h1 className="font-cabinet text-2xl sm:text-[26px] font-bold tracking-tight text-neutral-950">
-          Finances
-        </h1>
-        <p className="text-xs sm:text-sm font-medium text-neutral-500 mt-0.5">
-          Manage your UPI payout method, available balance, and withdrawal history.
-        </p>
-      </div>
-
-      {/* Top Metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <div className="flex flex-col bg-neutral-950 text-white p-4 rounded-2xl gap-2.5 border border-neutral-900">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] text-neutral-400 font-semibold uppercase tracking-wider">
-              Balance
-            </p>
-            <HugeiconsIcon
-              icon={BankIcon}
-              size={17}
-              strokeWidth={1.7}
-              className="text-neutral-400"
-            />
-          </div>
-          <p className="font-cabinet text-2xl font-bold tracking-tight">
-            {formatBalance(initialBalance)}
+    <div className="space-y-6 w-full min-w-0">
+      {/* 1. Header */}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+            Payouts
+          </h1>
+          <p className="text-[13px] text-[#6E6E73] mt-0.5">
+            Withdraw your earnings directly to your bank account.
           </p>
         </div>
 
-        <Last30DaysCard value={initialEarningsLast30Days} />
-        <EarningsCard value={initialBalance + initialTotalWithdrawn} />
-        <TotalSalesCard value={initialTotalSales} />
-      </div>
+        <div className="inline-flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            disabled={Boolean(withdrawDisabledReason)}
+            onClick={() => setShowWithdrawAmount(true)}
+            className="ui-btn-primary"
+          >
+            <HugeiconsIcon icon={ArrowUpRight01Icon} size={14} strokeWidth={2} />
+            <span>Withdraw Funds</span>
+          </button>
+          {withdrawDisabledReason && (
+            <InfoTip
+              text={withdrawDisabledReason}
+              ariaLabel="Why withdrawals are unavailable"
+              align="right"
+            />
+          )}
+        </div>
+      </header>
 
-      {/* Action Cards (Light Minimalist Reference Styling + B&W Illustrations) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl bg-white border border-gray-200/80 p-5 sm:p-6 flex flex-col-reverse sm:flex-row items-start sm:items-center justify-between gap-5">
-          <div className="flex flex-col gap-3 min-w-0 flex-1">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-              <HugeiconsIcon icon={CreditCardIcon} size={15} strokeWidth={1.8} />
-              <span>Payout Method</span>
-            </div>
-            <div>
-              <h2 className="font-cabinet text-lg font-bold tracking-tight text-neutral-950">
-                Link your UPI ID
-              </h2>
-              <p className="text-xs sm:text-sm text-neutral-500 font-medium leading-relaxed mt-1">
-                Add or update your UPI VPA to receive wallet payouts directly.
-              </p>
-            </div>
-            <div className="pt-1">
+      {/* 2. Balance Strip (3 clean cards, inline icons) */}
+      <section aria-label="Balance breakdown" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="ui-card p-4 min-w-0">
+          <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#6E6E73]">
+            <HugeiconsIcon icon={Wallet01Icon} size={15} strokeWidth={1.75} className="shrink-0" />
+            <span>Ready to withdraw</span>
+          </div>
+          <p className="text-[24px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
+            {formatInr(balance, 2)}
+          </p>
+          <p className="text-[12.5px] text-[#86868B] mt-1">Available to transfer now</p>
+        </div>
+
+        <div className="ui-card p-4 min-w-0">
+          <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#6E6E73]">
+            <HugeiconsIcon icon={Clock01Icon} size={15} strokeWidth={1.75} className="shrink-0" />
+            <span>On the way</span>
+          </div>
+          <p className="text-[24px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
+            {formatInr(pendingSettlement, 2)}
+          </p>
+          <p className="text-[12.5px] text-[#86868B] mt-1">Arrives in 2–3 business days</p>
+        </div>
+
+        <div className="ui-card p-4 min-w-0">
+          <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#6E6E73]">
+            <HugeiconsIcon icon={ArrowUpRight01Icon} size={15} strokeWidth={1.75} className="shrink-0" />
+            <span>Total paid out</span>
+          </div>
+          <p className="text-[24px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
+            {formatInr(initialTotalWithdrawn, 2)}
+          </p>
+          <p className="text-[12.5px] text-[#86868B] mt-1">Sent to your bank so far</p>
+        </div>
+      </section>
+
+      {/* 3. Bank Account Card (one clean card, zero extra gray bars) */}
+      <section className="space-y-2.5">
+        <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+          Bank Account
+        </h2>
+
+        <div className="ui-card p-5">
+          {!account ? (
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3 min-w-0">
+                <HugeiconsIcon
+                  icon={BankIcon}
+                  size={18}
+                  strokeWidth={1.75}
+                  className="text-[#6E6E73] shrink-0 mt-0.5"
+                />
+                <div className="min-w-0">
+                  <p className="text-[14px] font-semibold text-[#1D1D1F]">
+                    Add your bank account
+                  </p>
+                  <p className="text-[13px] text-[#6E6E73] mt-0.5">
+                    Earnings are sent straight to your bank in 2–3 business days.
+                  </p>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowAddPaymentMethod(true)}
-                className="inline-flex items-center justify-center py-2.5 px-5 rounded-full border border-gray-200 bg-white text-neutral-950 text-xs font-semibold hover:bg-neutral-100 transition-colors cursor-pointer"
+                className="ui-btn-primary self-start sm:self-auto shrink-0"
               >
-                Manage Methods
+                <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} />
+                <span>Add Bank Account</span>
               </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3 min-w-0">
+                <HugeiconsIcon
+                  icon={BankIcon}
+                  size={18}
+                  strokeWidth={1.75}
+                  className="text-[#6E6E73] shrink-0 mt-0.5"
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[14px] font-semibold text-[#1D1D1F]">
+                      {account.bank_name} · <span className="font-mono text-[13px] font-medium">{account.account_masked}</span>
+                    </p>
+                    <span className={`inline-flex items-center gap-1.5 text-[12px] font-medium ${statusMeta.text}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`} />
+                      <span>{statusMeta.label}</span>
+                    </span>
+                  </div>
+                  <p className="text-[13px] text-[#6E6E73]">
+                    {account.account_holder_name} · IFSC {account.ifsc_code}
+                  </p>
+                </div>
+              </div>
 
-          <div className="w-full sm:w-32 h-24 sm:h-28 rounded-xl bg-[#FAFAFA] border border-gray-200/70 flex items-center justify-center p-2 shrink-0">
-            <Image
-              src="/illustrations/payout-method.svg"
-              alt="UPI payout method illustration"
-              width={160}
-              height={120}
-              className="w-full h-full object-contain"
-            />
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-[#FAFAFA] border border-gray-200/80 p-5 sm:p-6 flex flex-col-reverse sm:flex-row items-start sm:items-center justify-between gap-5">
-          <div className="flex flex-col gap-3 min-w-0 flex-1">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-              <HugeiconsIcon icon={MoneyReceive01Icon} size={15} strokeWidth={1.8} />
-              <span>Withdraw Funds</span>
-            </div>
-            <div>
-              <h2 className="font-cabinet text-lg font-bold tracking-tight text-neutral-950">
-                Transfer to your bank
-              </h2>
-              <p className="text-xs sm:text-sm text-neutral-500 font-medium leading-relaxed mt-1">
-                Request a payout from your available seller balance anytime.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => setShowWithdrawAmount(true)}
-                className="inline-flex items-center justify-center py-2.5 px-5 rounded-full bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800 transition-colors cursor-pointer"
+                onClick={() => setShowAddPaymentMethod(true)}
+                className="text-[13px] font-medium text-[#0071E3] hover:underline self-start sm:self-auto shrink-0 border-0 bg-transparent p-0 cursor-pointer"
               >
-                Request Withdraw
+                Edit
               </button>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500">
-                <HugeiconsIcon icon={RupeeShieldIcon} size={13} />
-                <span>Verified UPI payouts</span>
-              </span>
             </div>
-          </div>
-
-          <div className="w-full sm:w-32 h-24 sm:h-28 rounded-xl bg-white border border-gray-200/70 flex items-center justify-center p-2 shrink-0">
-            <Image
-              src="/illustrations/withdraw-funds.svg"
-              alt="Withdraw funds illustration"
-              width={160}
-              height={120}
-              className="w-full h-full object-contain"
-            />
-          </div>
+          )}
         </div>
-      </div>
+      </section>
 
-      {/* Receipts Table */}
-      <PaymentsReceipt
-        initialPayments={initialPayments}
-        initialTotalWithdrawn={initialTotalWithdrawn}
-      />
+      {/* 4. Past Transfers */}
+      <section className="space-y-2.5">
+        <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+          Past Transfers
+        </h2>
+        <PaymentsReceipt initialPayments={payments} />
+      </section>
 
       {showAddPaymentMethod && (
-        <AddPaymentMethod onClose={() => setShowAddPaymentMethod(false)} />
+        <AddPaymentMethod
+          initialAccount={account}
+          onSaved={(saved) => {
+            setAccount(saved)
+            router.refresh()
+          }}
+          onClose={() => setShowAddPaymentMethod(false)}
+        />
       )}
       {showWithdrawAmount && (
-        <WithdrawAmount onClose={() => setShowWithdrawAmount(false)} />
+        <WithdrawAmount
+          account={account}
+          availableBalance={balance}
+          onRequested={(created) => {
+            setPayments((prev) => [created, ...prev])
+            setBalance((prev) => Math.max(0, prev - created.amount))
+            setPendingSettlement((prev) => prev + created.amount)
+            router.refresh()
+          }}
+          onClose={() => setShowWithdrawAmount(false)}
+        />
       )}
-    </main>
+    </div>
   )
 }

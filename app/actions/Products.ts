@@ -1,24 +1,78 @@
 'use server'
 
-import { createClient } from '@/utils/SupabaseServer'
 import { revalidatePath } from 'next/cache'
-import { CATEGORIES } from '@/utils/constants'
+import { createClient } from '@/utils/SupabaseServer'
+import {
+  productFormSchema,
+  type PricingType,
+  type ProductStatus,
+} from '@/lib/products/schema'
 import { PRODUCT_ASSETS_BUCKET } from '@/utils/storageUpload'
 
-type CreateProductInput = {
+type BaseProductPayload = {
   title: string
   description: string
   category: string
+  pricing_type: PricingType
   price: number
-  discount: number
-  assetKey: string
+  suggested_price?: number | null
+  discount_percent?: number
+  status: ProductStatus
   imageKeys: string[]
   properties?: Record<string, string>
+}
+
+export type CreateProductInput = BaseProductPayload & {
+  assetKey: string
+}
+
+export type UpdateProductInput = BaseProductPayload & {
+  id: string
+  assetKey?: string
 }
 
 const MAX_PROPERTIES = 20
 const MAX_PROPERTY_KEY_LENGTH = 60
 const MAX_PROPERTY_VALUE_LENGTH = 120
+
+function isMissingColumnError(error: { code?: string; message?: string } | null | undefined) {
+  if (!error) return false
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    /column .* (does not exist|schema cache)/i.test(error.message ?? '')
+  )
+}
+
+function sanitizeProperties(raw: Record<string, string> | undefined): {
+  value: Record<string, string> | null
+  error?: string
+} {
+  if (!raw || typeof raw !== 'object') return { value: null }
+  const entries = Object.entries(raw)
+  if (entries.length > MAX_PROPERTIES) {
+    return { value: null, error: `You can add up to ${MAX_PROPERTIES} details.` }
+  }
+  const clean: Record<string, string> = {}
+  for (const [rawKey, rawValue] of entries) {
+    const key = String(rawKey).trim().slice(0, MAX_PROPERTY_KEY_LENGTH)
+    const value = String(rawValue).trim().slice(0, MAX_PROPERTY_VALUE_LENGTH)
+    if (key && value) clean[key] = value
+  }
+  return { value: Object.keys(clean).length > 0 ? clean : null }
+}
+
+function validateImages(imageKeys: unknown): string | null {
+  if (!Array.isArray(imageKeys) || imageKeys.length === 0 || imageKeys.length > 6) {
+    return 'Upload between 1 and 6 preview images.'
+  }
+  for (const path of imageKeys) {
+    if (typeof path !== 'string' || !path.includes('/product-images/')) {
+      return 'Invalid image reference.'
+    }
+  }
+  return null
+}
 
 async function verifySellerZipReference(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -53,85 +107,83 @@ export async function createProduct(input: CreateProductInput) {
       error: authError,
     } = await supabase.auth.getUser()
 
-    if (authError || !user) return { error: 'Unauthorized. Please log in.' }
+    if (authError || !user) return { error: 'Please sign in again.' }
 
-    const title = input.title?.trim()
-    if (!title || title.length < 3 || title.length > 120) {
-      return { error: 'Title must be between 3 and 120 characters' }
+    const parsed = productFormSchema.safeParse({
+      title: input.title,
+      description: input.description,
+      category: input.category,
+      pricing_type: input.pricing_type ?? 'fixed',
+      price: input.price,
+      suggested_price: input.suggested_price,
+      discount_percent: input.discount_percent ?? 0,
+      status: input.status ?? 'draft',
+    })
+
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? 'Check your product details.' }
     }
-
-    const description = (input.description || '').trim().slice(0, 5000)
-    if (!description) return { error: 'Description is required' }
-
-    if (!CATEGORIES.includes(input.category)) return { error: 'Invalid category' }
-
-    const price = Number(input.price)
-    if (!Number.isFinite(price) || price < 0 || price > 100000) {
-      return { error: 'Invalid price' }
-    }
-
-    const discount = Number(input.discount) || 0
-    if (discount < 0 || discount > 100) return { error: 'Invalid discount' }
 
     const zipOk = await verifySellerZipReference(supabase, user.id, input.assetKey)
     if (!zipOk) {
-      return { error: 'Please upload a valid .zip product file under 50 MB.' }
+      return { error: 'Upload a valid .zip file under 50 MB.' }
     }
 
-    if (
-      !Array.isArray(input.imageKeys) ||
-      input.imageKeys.length === 0 ||
-      input.imageKeys.length > 6
-    ) {
-      return { error: 'Upload between 1 and 6 images' }
+    const imageError = validateImages(input.imageKeys)
+    if (imageError) return { error: imageError }
+
+    const { value: properties, error: propError } = sanitizeProperties(input.properties)
+    if (propError) return { error: propError }
+
+    const fields = parsed.data
+    const isLive = fields.status === 'published'
+
+    const baseRow = {
+      title: fields.title,
+      description: fields.description,
+      category: fields.category,
+      price: fields.price,
+      discount: fields.discount_percent,
+      asset_url: input.assetKey.trim(),
+      image_urls: input.imageKeys,
+      properties,
+      seller_id: user.id,
+      is_live: isLive,
     }
 
-    for (const path of input.imageKeys) {
-      if (!path.includes('/product-images/')) {
-        return { error: 'Invalid image reference' }
-      }
-    }
-
-    const rawProperties = input.properties
-    const properties: Record<string, string> = {}
-    if (rawProperties && typeof rawProperties === 'object') {
-      const entries = Object.entries(rawProperties)
-      if (entries.length > MAX_PROPERTIES) {
-        return { error: `You can add up to ${MAX_PROPERTIES} properties` }
-      }
-
-      for (const [rawKey, rawValue] of entries) {
-        const key = String(rawKey).trim().slice(0, MAX_PROPERTY_KEY_LENGTH)
-        const value = String(rawValue).trim().slice(0, MAX_PROPERTY_VALUE_LENGTH)
-        if (!key || !value) continue
-        properties[key] = value
-      }
-    }
-
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('products')
       .insert({
-        title,
-        description,
-        category: input.category,
-        price,
-        discount,
-        asset_url: input.assetKey.trim(),
-        image_urls: input.imageKeys,
-        properties: Object.keys(properties).length > 0 ? properties : null,
-        seller_id: user.id,
-        is_live: false,
+        ...baseRow,
+        pricing_type: fields.pricing_type,
+        suggested_price: fields.suggested_price,
+        discount_percent: fields.discount_percent,
+        status: fields.status,
       })
       .select('id')
       .single()
 
-    if (error || !data) {
-      return { error: 'Failed to create product. Please try again.' }
+    let schemaWarning: string | undefined
+    if (isMissingColumnError(error)) {
+      schemaWarning = 'Saved with standard pricing. Apply the pricing migration to store advanced pricing options.'
+      const fallback = await supabase
+        .from('products')
+        .insert(baseRow)
+        .select('id')
+        .single()
+      data = fallback.data
+      error = fallback.error
     }
 
-    return { id: data.id as string }
+    if (error || !data) {
+      return { error: 'Could not save this product. Please try again.' }
+    }
+
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/products')
+    return { id: data.id as string, warning: schemaWarning }
   } catch {
-    return { error: 'An unexpected server error occurred.' }
+    return { error: 'Something went wrong while saving.' }
   }
 }
 
@@ -142,33 +194,31 @@ export async function markProductLive(productId: string) {
       data: { user },
     } = await supabase.auth.getUser()
 
-    if (!user) return { error: 'Unauthorized' }
+    if (!user) return { error: 'Please sign in again.' }
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from('products')
-      .update({ is_live: true })
+      .update({ is_live: true, status: 'published' })
       .eq('id', productId)
       .eq('seller_id', user.id)
 
-    if (error) return { error: 'Failed to publish product. Please try again.' }
+    if (isMissingColumnError(error)) {
+      const fallback = await supabase
+        .from('products')
+        .update({ is_live: true })
+        .eq('id', productId)
+        .eq('seller_id', user.id)
+      error = fallback.error
+    }
 
+    if (error) return { error: 'Could not publish this product. Please try again.' }
+
+    revalidatePath('/dashboard')
     revalidatePath('/dashboard/products')
     return { success: true }
   } catch {
-    return { error: 'An unexpected server error occurred.' }
+    return { error: 'Something went wrong while publishing.' }
   }
-}
-
-type UpdateProductInput = {
-  id: string
-  title: string
-  description: string
-  category: string
-  price: number
-  discount: number
-  assetKey?: string
-  imageKeys: string[]
-  properties?: Record<string, string>
 }
 
 export async function updateProduct(input: UpdateProductInput) {
@@ -178,87 +228,87 @@ export async function updateProduct(input: UpdateProductInput) {
       data: { user },
       error: authError,
     } = await supabase.auth.getUser()
-    if (authError || !user) return { error: 'Unauthorized' }
+    if (authError || !user) return { error: 'Please sign in again.' }
 
-    if (!input.id) return { error: 'Product ID is required' }
+    if (!input.id) return { error: 'Product ID is required.' }
 
-    const title = input.title?.trim()
-    if (!title || title.length < 3 || title.length > 120) {
-      return { error: 'Title must be between 3 and 120 characters' }
+    const parsed = productFormSchema.safeParse({
+      title: input.title,
+      description: input.description,
+      category: input.category,
+      pricing_type: input.pricing_type ?? 'fixed',
+      price: input.price,
+      suggested_price: input.suggested_price,
+      discount_percent: input.discount_percent ?? 0,
+      status: input.status ?? 'published',
+    })
+
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message ?? 'Check your product details.' }
     }
 
-    const description = (input.description || '').trim().slice(0, 5000)
-    if (!description) return { error: 'Description is required' }
-
-    if (!CATEGORIES.includes(input.category)) return { error: 'Invalid category' }
-
-    const price = Number(input.price)
-    if (!Number.isFinite(price) || price < 0 || price > 100000) {
-      return { error: 'Invalid price' }
-    }
-
-    const discount = Number(input.discount) || 0
-    if (discount < 0 || discount > 100) return { error: 'Invalid discount' }
-
-    if (
-      !Array.isArray(input.imageKeys) ||
-      input.imageKeys.length === 0 ||
-      input.imageKeys.length > 6
-    ) {
-      return { error: 'Upload between 1 and 6 images' }
-    }
-
-    for (const path of input.imageKeys) {
-      if (!path.includes('/product-images/')) {
-        return { error: 'Invalid image reference' }
-      }
-    }
+    const imageError = validateImages(input.imageKeys)
+    if (imageError) return { error: imageError }
 
     let nextAssetUrl: string | undefined
     if (input.assetKey) {
       const zipOk = await verifySellerZipReference(supabase, user.id, input.assetKey)
       if (!zipOk) {
-        return { error: 'Please upload a valid .zip product file under 50 MB.' }
+        return { error: 'Upload a valid .zip file under 50 MB.' }
       }
       nextAssetUrl = input.assetKey.trim()
     }
 
-    const properties: Record<string, string> = {}
-    if (input.properties && typeof input.properties === 'object') {
-      const entries = Object.entries(input.properties)
-      if (entries.length > MAX_PROPERTIES) {
-        return { error: `You can add up to ${MAX_PROPERTIES} properties` }
-      }
-      for (const [rawKey, rawValue] of entries) {
-        const key = String(rawKey).trim().slice(0, MAX_PROPERTY_KEY_LENGTH)
-        const value = String(rawValue).trim().slice(0, MAX_PROPERTY_VALUE_LENGTH)
-        if (key && value) properties[key] = value
-      }
+    const { value: properties, error: propError } = sanitizeProperties(input.properties)
+    if (propError) return { error: propError }
+
+    const fields = parsed.data
+    const isLive = fields.status === 'published'
+
+    const baseUpdate = {
+      title: fields.title,
+      description: fields.description,
+      category: fields.category,
+      price: fields.price,
+      discount: fields.discount_percent,
+      image_urls: input.imageKeys,
+      properties,
+      is_live: isLive,
+      ...(nextAssetUrl ? { asset_url: nextAssetUrl } : {}),
     }
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from('products')
       .update({
-        title,
-        description,
-        category: input.category,
-        price,
-        discount,
-        image_urls: input.imageKeys,
-        properties: Object.keys(properties).length > 0 ? properties : null,
-        ...(nextAssetUrl ? { asset_url: nextAssetUrl } : {}),
+        ...baseUpdate,
+        pricing_type: fields.pricing_type,
+        suggested_price: fields.suggested_price,
+        discount_percent: fields.discount_percent,
+        status: fields.status,
       })
       .eq('id', input.id)
       .eq('seller_id', user.id)
 
-    if (error) return { error: 'Failed to update product. Please try again.' }
+    let schemaWarning: string | undefined
+    if (isMissingColumnError(error)) {
+      schemaWarning = 'Saved with standard pricing. Apply the pricing migration to store advanced pricing options.'
+      const fallback = await supabase
+        .from('products')
+        .update(baseUpdate)
+        .eq('id', input.id)
+        .eq('seller_id', user.id)
+      error = fallback.error
+    }
 
+    if (error) return { error: 'Could not update this product. Please try again.' }
+
+    revalidatePath('/dashboard')
     revalidatePath('/dashboard/products')
     revalidatePath(`/dashboard/products/edit/${input.id}`)
 
-    return { success: true }
+    return { success: true, warning: schemaWarning }
   } catch {
-    return { error: 'An unexpected server error occurred.' }
+    return { error: 'Something went wrong while updating.' }
   }
 }
 
@@ -269,21 +319,30 @@ export async function toggleProductLive(productId: string, isLive: boolean) {
       data: { user },
     } = await supabase.auth.getUser()
 
-    if (!user) return { error: 'Unauthorized' }
+    if (!user) return { error: 'Please sign in again.' }
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from('products')
-      .update({ is_live: isLive })
+      .update({ is_live: isLive, status: isLive ? 'published' : 'draft' })
       .eq('id', productId)
       .eq('seller_id', user.id)
 
-    if (error) return { error: 'Failed to update product status.' }
+    if (isMissingColumnError(error)) {
+      const fallback = await supabase
+        .from('products')
+        .update({ is_live: isLive })
+        .eq('id', productId)
+        .eq('seller_id', user.id)
+      error = fallback.error
+    }
+
+    if (error) return { error: 'Could not update product status.' }
 
     revalidatePath('/dashboard')
     revalidatePath('/dashboard/products')
     return { success: true }
   } catch {
-    return { error: 'An unexpected server error occurred.' }
+    return { error: 'Something went wrong while updating.' }
   }
 }
 
@@ -294,7 +353,7 @@ export async function deleteSellerProduct(productId: string) {
       data: { user },
     } = await supabase.auth.getUser()
 
-    if (!user) return { error: 'Unauthorized' }
+    if (!user) return { error: 'Please sign in again.' }
 
     const { error } = await supabase
       .from('products')
@@ -302,12 +361,12 @@ export async function deleteSellerProduct(productId: string) {
       .eq('id', productId)
       .eq('seller_id', user.id)
 
-    if (error) return { error: 'Failed to delete product.' }
+    if (error) return { error: 'Could not delete product.' }
 
     revalidatePath('/dashboard')
     revalidatePath('/dashboard/products')
     return { success: true }
   } catch {
-    return { error: 'An unexpected server error occurred.' }
+    return { error: 'Something went wrong while deleting.' }
   }
 }

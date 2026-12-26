@@ -1,14 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Image from 'next/image'
 import { createClient } from '@/utils/SupabaseClient'
 
 export type PaymentStatus = 'pending' | 'processing' | 'completed' | 'rejected'
 
 export type WithdrawalRequest = {
   id: string
-  vpa: string
+  destination: string
   amount: number
   status: PaymentStatus
   created_at: string
@@ -23,38 +22,23 @@ function formatDate(iso: string) {
 }
 
 function formatAmount(n: number) {
-  return `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+  return `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
-const STATUS_STYLES: Record<PaymentStatus, string> = {
-  completed: 'bg-[#ECFDF3] text-[#15803D]',
-  pending: 'bg-amber-50 text-amber-700',
-  processing: 'bg-neutral-100 text-neutral-800',
-  rejected: 'bg-red-50 text-red-600',
-}
-
-function StatusBadge({ status }: { status: PaymentStatus }) {
-  return (
-    <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-general font-semibold capitalize ${
-        STATUS_STYLES[status] ?? 'bg-neutral-100 text-neutral-600'
-      }`}
-    >
-      {status}
-    </span>
-  )
+const STATUS_BADGE: Record<PaymentStatus, { className: string; dot: string }> = {
+  completed: { className: 'ui-badge-success', dot: 'bg-emerald-500' },
+  pending: { className: 'ui-badge-warning', dot: 'bg-amber-500' },
+  processing: { className: 'ui-badge-neutral', dot: 'bg-slate-400' },
+  rejected: { className: 'ui-badge-danger', dot: 'bg-red-500' },
 }
 
 export default function PaymentsReceipt({
   initialPayments,
-  initialTotalWithdrawn,
 }: {
   initialPayments?: WithdrawalRequest[]
-  initialTotalWithdrawn?: number
 }) {
   const hasInitial = initialPayments !== undefined
   const [payments, setPayments] = useState<WithdrawalRequest[]>(initialPayments ?? [])
-  const [totalWithdrawn, setTotalWithdrawn] = useState(initialTotalWithdrawn ?? 0)
   const [loading, setLoading] = useState(!hasInitial)
 
   useEffect(() => {
@@ -65,95 +49,112 @@ export default function PaymentsReceipt({
         setLoading(false)
         return
       }
-      const [walletRes, reqRes] = await Promise.all([
-        supabase
-          .from('wallets')
-          .select('total_withdrawn')
-          .eq('seller_id', user.id)
-          .maybeSingle(),
-        supabase
-          .from('withdrawal_requests')
-          .select('id, vpa, amount, status, created_at')
-          .eq('seller_id', user.id)
-          .order('created_at', { ascending: false }),
-      ])
+      const { data } = await supabase
+        .from('withdrawal_requests')
+        .select('id, destination:vpa, amount, status, created_at')
+        .eq('seller_id', user.id)
+        .order('created_at', { ascending: false })
 
-      if (walletRes.data) setTotalWithdrawn(Number(walletRes.data.total_withdrawn ?? 0))
-      if (reqRes.data) setPayments((reqRes.data as WithdrawalRequest[]) ?? [])
+      if (data) {
+        setPayments(
+          data.map((row) => ({
+            id: String(row.id),
+            destination: String(row.destination ?? 'Bank account'),
+            amount: Number(row.amount ?? 0),
+            status:
+              row.status === 'completed' ||
+              row.status === 'processing' ||
+              row.status === 'rejected'
+                ? row.status
+                : 'pending',
+            created_at: String(row.created_at),
+          }))
+        )
+      }
       setLoading(false)
     })
   }, [hasInitial])
 
-  return (
-    <div className="rounded-2xl border border-gray-200/80 bg-white overflow-hidden">
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-200/80 bg-[#FAFAFA]">
-        <p className="font-cabinet text-sm font-bold tracking-tight text-neutral-950">
-          Withdrawal Receipts
-        </p>
-        {!loading && (
-          <p className="text-xs text-neutral-500 font-general font-medium">
-            Total Withdrawn:{' '}
-            <span className="text-neutral-950 font-semibold">
-              {formatAmount(totalWithdrawn)}
-            </span>
-          </p>
-        )}
-      </div>
+  if (loading) {
+    return <div className="ui-card h-36 animate-pulse" />
+  }
 
-      {loading ? (
-        <div className="p-5 space-y-3">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-9 w-full rounded-lg bg-neutral-100 animate-pulse" />
-          ))}
-        </div>
-      ) : payments.length === 0 ? (
-        <div className="py-12 px-4 flex flex-col items-center justify-center text-center gap-3">
-          <Image
-            src="/illustrations/empty-payments.svg"
-            alt="No payouts yet"
-            width={180}
-            height={128}
-            className="w-40 h-auto"
-          />
-          <div>
-            <p className="text-sm font-semibold text-neutral-900">No payouts requested yet</p>
-            <p className="text-xs font-medium text-neutral-500 mt-0.5">
-              Once you request a withdrawal, its UPI status and receipt appear here.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="overflow-x-auto scrollbar-none">
-          <table className="w-full text-sm border-collapse min-w-[520px]">
-            <thead>
-              <tr className="border-b border-gray-200/80 bg-[#FAFAFA] text-[12px] font-semibold text-neutral-500">
-                <th className="px-5 py-3 text-left">Date</th>
-                <th className="px-5 py-3 text-left">UPI ID</th>
-                <th className="px-5 py-3 text-left">Amount</th>
-                <th className="px-5 py-3 text-left">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {payments.map((p) => (
-                <tr key={p.id} className="hover:bg-neutral-50/70 transition-colors">
-                  <td className="px-5 py-3.5 text-xs text-neutral-500 font-medium whitespace-nowrap">
+  if (payments.length === 0) {
+    return (
+      <div className="ui-card px-6 py-12 text-center">
+        <p className="text-[13.5px] font-medium text-[#1D1D1F]">No transfers yet</p>
+        <p className="text-[12.5px] text-[#6E6E73] mt-1 max-w-md mx-auto">
+          Your withdrawal history and bank status will appear here once you request a payout.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="ui-card overflow-hidden">
+      <div className="hidden sm:block overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="border-b border-[#E5E5EA] bg-[#F5F5F7] text-[11.5px] font-medium text-[#6E6E73]">
+              <th className="px-4 py-2">Date</th>
+              <th className="px-3 py-2">Amount</th>
+              <th className="px-3 py-2">Bank Account</th>
+              <th className="px-3 py-2">Reference</th>
+              <th className="px-4 py-2 text-right">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#E5E5EA] text-[13px]">
+            {payments.map((p) => {
+              const badge = STATUS_BADGE[p.status]
+              return (
+                <tr key={p.id} className="hover:bg-[#FAFAFC] transition-colors">
+                  <td className="px-4 py-2.5 text-[#6E6E73] whitespace-nowrap tabular-nums">
                     {formatDate(p.created_at)}
                   </td>
-                  <td className="px-5 py-3.5 text-xs text-neutral-800 font-medium max-w-[180px] truncate">
-                    {p.vpa}
-                  </td>
-                  <td className="px-5 py-3.5 text-[13px] text-neutral-950 font-semibold whitespace-nowrap">
+                  <td className="px-3 py-2.5 font-semibold text-[#1D1D1F] whitespace-nowrap tabular-nums">
                     {formatAmount(p.amount)}
                   </td>
-                  <td className="px-5 py-3.5">
-                    <StatusBadge status={p.status} />
+                  <td className="px-3 py-2.5 font-mono text-[12px] text-[#1D1D1F] max-w-[260px] truncate">
+                    {p.destination}
+                  </td>
+                  <td className="px-3 py-2.5 font-mono text-[12px] text-[#6E6E73] whitespace-nowrap">
+                    {p.id.slice(0, 12)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                    <span className={`ui-badge capitalize ${badge.className}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                      <span>{p.status}</span>
+                    </span>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="sm:hidden divide-y divide-[#E5E5EA]">
+        {payments.map((p) => {
+          const badge = STATUS_BADGE[p.status]
+          return (
+            <div key={p.id} className="p-3.5 space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-[13.5px] font-semibold text-[#1D1D1F] tabular-nums">
+                  {formatAmount(p.amount)}
+                </span>
+                <span className={`ui-badge capitalize ${badge.className}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                  <span>{p.status}</span>
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 text-[12px] text-[#6E6E73]">
+                <span className="font-mono truncate">{p.destination}</span>
+                <span className="shrink-0 tabular-nums">{formatDate(p.created_at)}</span>
+              </div>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

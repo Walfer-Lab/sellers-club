@@ -1,13 +1,21 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import Script from "next/script";
 import { GoogleAnalytics } from "@next/third-parties/google";
 import GoogleAnalyticsSetup from "@/components/Analytics/GoogleAnalyticsSetup";
 import "./globals.css";
 
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "Sellers Club - metricmart",
+  title: "MetricMart Sellers",
   description:
-    "The platform for top sellers to create, manage, and scale digital products.",
+    "Create, sell, and manage digital assets with direct bank payouts.",
 };
 
 export default function RootLayout({
@@ -56,15 +64,8 @@ export default function RootLayout({
   `;
 
   return (
-    <html lang="en" className="h-full">
-      <head>
-        <link
-          rel="preconnect"
-          href="https://cdn.fontshare.com"
-          crossOrigin="anonymous"
-        />
-      </head>
-      <body className="h-full antialiased text-neutral-900 bg-[#F7F7F8]">
+    <html lang="en" className={`${inter.variable} h-full`}>
+      <body className="h-full bg-white text-[#1D1D1F] font-sans antialiased">
         {isGaEnabled && (
           <>
             <Script id="mm-ga-consent-init" strategy="beforeInteractive">

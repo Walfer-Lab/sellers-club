@@ -1,42 +1,502 @@
-import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
+import crypto from 'node:crypto'
+import { after, NextResponse, type NextRequest } from 'next/server'
+import { createAdminClient } from '@/utils/SupabaseAdmin'
+import { decryptSecret, safeEqual } from '@/lib/crypto'
+import { createCashfreePaymentLink } from '@/lib/instagram/cashfree'
+import { createProductSignedDownloadUrl } from '@/lib/instagram/delivery'
+import {
+  replyToPublicComment,
+  sendInstagramDirectMessage,
+  sendPrivateCommentReply,
+} from '@/lib/instagram/graph'
 
-// 1. Meta Verification Handshake (GET)
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const mode = searchParams.get("hub.mode");
-  const token = searchParams.get("hub.verify_token");
-  const challenge = searchParams.get("hub.challenge");
+const MAX_WEBHOOK_BYTES = 1_000_000 // 1 MB
+const WINDOW_MS = 24 * 60 * 60 * 1000
 
-  if (mode === "subscribe" && token === process.env.META_WEBHOOK_VERIFY_TOKEN) {
-    return new NextResponse(challenge, { status: 200 });
-  }
-
-  return new NextResponse("Forbidden", { status: 403 });
+interface MetaWebhookBody {
+  entry?: Array<{
+    id?: string
+    changes?: Array<{
+      field?: string
+      value?: {
+        id?: string
+        text?: string
+        media?: { id?: string }
+        from?: { id?: string; username?: string }
+      }
+    }>
+    messaging?: Array<{
+      sender?: { id?: string }
+      recipient?: { id?: string }
+      postback?: { payload?: string; title?: string }
+      message?: {
+        is_echo?: boolean
+        text?: string
+        quick_reply?: { payload?: string }
+      }
+    }>
+  }>
 }
 
-// 2. Receive Real-Time Events (POST)
-export async function POST(req: NextRequest) {
-  const rawBody = await req.text();
-  const signature = req.headers.get("x-hub-signature-256");
+function isMissingColumnError(error: { code?: string; message?: string } | null | undefined) {
+  if (!error) return false
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    /column .* (does not exist|schema cache)/i.test(error.message ?? '')
+  )
+}
 
-  // Verify Meta payload signature using your App Secret
-  if (signature && process.env.META_APP_SECRET) {
-    const expected =
-      "sha256=" +
-      crypto
-        .createHmac("sha256", process.env.META_APP_SECRET)
-        .update(rawBody)
-        .digest("hex");
+function verifyMetaSignature(rawBody: string, signatureHeader: string | null): boolean {
+  const appSecret = process.env.META_APP_SECRET?.trim()
+  if (!appSecret || !signatureHeader) {
+    return false
+  }
+  const expected =
+    'sha256=' +
+    crypto.createHmac('sha256', appSecret).update(rawBody, 'utf8').digest('hex')
 
-    if (signature !== expected) {
-      return new NextResponse("Invalid signature", { status: 401 });
+  return safeEqual(signatureHeader.trim(), expected)
+}
+
+function matchesAutomation(
+  commentText: string,
+  automation: { trigger_mode?: string | null; trigger_keywords?: unknown }
+): boolean {
+  if (automation.trigger_mode === 'any_comment') return true
+  const keywords = Array.isArray(automation.trigger_keywords)
+    ? automation.trigger_keywords
+    : []
+  const normalized = commentText.toLowerCase()
+  return keywords.some((kw) => {
+    const clean = String(kw ?? '').trim().toLowerCase()
+    return clean.length > 0 && normalized.includes(clean)
+  })
+}
+
+async function recordFreeOrder(params: {
+  admin: ReturnType<typeof createAdminClient>
+  productId: string
+  sellerId: string
+  orderId: string
+}) {
+  const baseRow = {
+    product_id: params.productId,
+    seller_id: params.sellerId,
+    amount_paid: 0,
+    payment_provider: 'free',
+    provider_order_id: params.orderId,
+    status: 'completed',
+  }
+
+  const res = await params.admin
+    .from('sales')
+    .insert({ ...baseRow, channel: 'instagram' })
+
+  if (res.error && isMissingColumnError(res.error)) {
+    await params.admin.from('sales').insert(baseRow)
+  }
+}
+
+async function handleCommentEvent(params: {
+  igUserId: string
+  commentId: string
+  mediaId: string
+  commentText: string
+  commenterIgsid: string
+}) {
+  const admin = createAdminClient()
+
+  // Ignore comments posted by the creator's own Instagram account
+  if (params.commenterIgsid === params.igUserId) return
+
+  const { data: igAccount } = await admin
+    .from('ig_accounts')
+    .select('id, seller_id, ig_user_id, access_token_encrypted, is_connected')
+    .eq('ig_user_id', params.igUserId)
+    .eq('is_connected', true)
+    .maybeSingle()
+
+  if (!igAccount) return
+
+  let automations: Array<Record<string, unknown>> = []
+  const autoRes = await admin
+    .from('ig_automations')
+    .select(
+      'id, trigger_mode, trigger_keywords, product_id, welcome_message, cta_button_label, public_reply_variants, trigger_count'
+    )
+    .eq('ig_account_id', igAccount.id)
+    .eq('media_id', params.mediaId)
+    .eq('is_active', true)
+
+  if (!autoRes.error) {
+    automations = (autoRes.data ?? []) as Array<Record<string, unknown>>
+  } else if (isMissingColumnError(autoRes.error)) {
+    const fallback = await admin
+      .from('ig_automations')
+      .select(
+        'id, trigger_keywords, product_id, welcome_message, cta_button_label, public_reply_variants, trigger_count'
+      )
+      .eq('ig_account_id', igAccount.id)
+      .eq('media_id', params.mediaId)
+      .eq('is_active', true)
+    automations = (fallback.data ?? []) as Array<Record<string, unknown>>
+  }
+
+  const matched = automations.find((auto) =>
+    matchesAutomation(params.commentText, {
+      trigger_mode: typeof auto.trigger_mode === 'string' ? auto.trigger_mode : 'keywords',
+      trigger_keywords: auto.trigger_keywords,
+    })
+  )
+  if (!matched) return
+
+  // Deduplicate strictly via unique comment_id constraint
+  const { data: session, error: insertError } = await admin
+    .from('ig_dm_sessions')
+    .insert({
+      seller_id: igAccount.seller_id,
+      ig_account_id: igAccount.id,
+      automation_id: String(matched.id),
+      customer_igsid: params.commenterIgsid,
+      comment_id: params.commentId,
+      product_id: String(matched.product_id),
+      window_expires_at: new Date(Date.now() + WINDOW_MS).toISOString(),
+      status: 'welcome_sent',
+    })
+    .select('id')
+    .single()
+
+  if (insertError || !session) {
+    // Duplicate comment_id (23505) or race condition — ignore safely
+    return
+  }
+
+  const accessToken = decryptSecret(igAccount.access_token_encrypted)
+
+  await admin
+    .from('ig_automations')
+    .update({ trigger_count: Number(matched.trigger_count ?? 0) + 1 })
+    .eq('id', String(matched.id))
+
+  // Step 1: Send 1 Private Reply linked to the comment with the CTA button.
+  // Tapping the button opens Meta's 24-hour messaging window for sending Cashfree link or download.
+  await sendPrivateCommentReply({
+    igUserId: igAccount.ig_user_id,
+    accessToken,
+    commentId: params.commentId,
+    welcomeMessage: String(matched.welcome_message ?? ''),
+    ctaButtonLabel:
+      typeof matched.cta_button_label === 'string' && matched.cta_button_label.trim()
+        ? matched.cta_button_label
+        : 'Get Link',
+    sessionId: String(session.id),
+  })
+
+  const variants = Array.isArray(matched.public_reply_variants)
+    ? matched.public_reply_variants.filter(
+        (v): v is string => typeof v === 'string' && v.trim().length > 0
+      )
+    : []
+  if (variants.length > 0) {
+    const chosen = variants[Math.floor(Math.random() * variants.length)]
+    await replyToPublicComment({
+      accessToken,
+      commentId: params.commentId,
+      message: chosen,
+    }).catch(() => {
+      // Non-fatal: private reply already succeeded
+    })
+  }
+}
+
+async function handleMessagingInteraction(params: {
+  igUserId: string
+  customerIgsid: string
+  payload: string | null
+}) {
+  if (!params.customerIgsid || params.customerIgsid === params.igUserId) return
+  const admin = createAdminClient()
+
+  const { data: igAccount } = await admin
+    .from('ig_accounts')
+    .select('id, seller_id, ig_user_id, access_token_encrypted, is_connected')
+    .eq('ig_user_id', params.igUserId)
+    .eq('is_connected', true)
+    .maybeSingle()
+
+  if (!igAccount) return
+
+  let sessionId: string | null = null
+  if (params.payload?.startsWith('GET_LINK:')) {
+    sessionId = params.payload.slice('GET_LINK:'.length).trim() || null
+  }
+
+  let sessionQuery = admin
+    .from('ig_dm_sessions')
+    .select('id, seller_id, product_id, status')
+    .eq('ig_account_id', igAccount.id)
+
+  if (sessionId) {
+    sessionQuery = sessionQuery.eq('id', sessionId)
+  } else {
+    sessionQuery = sessionQuery
+      .eq('customer_igsid', params.customerIgsid)
+      .eq('status', 'welcome_sent')
+      .order('created_at', { ascending: false })
+      .limit(1)
+  }
+
+  const { data: session } = await sessionQuery.maybeSingle()
+  if (!session || !session.product_id) return
+  if (session.status !== 'welcome_sent') return
+
+  let product: Record<string, unknown> | null = null
+  const prodRes = await admin
+    .from('products')
+    .select('id, title, pricing_type, price, discount_percent, discount, asset_url')
+    .eq('id', session.product_id)
+    .eq('seller_id', session.seller_id)
+    .maybeSingle()
+
+  if (!prodRes.error && prodRes.data) {
+    product = prodRes.data as Record<string, unknown>
+  } else if (isMissingColumnError(prodRes.error)) {
+    const fallback = await admin
+      .from('products')
+      .select('id, title, price, discount, asset_url')
+      .eq('id', session.product_id)
+      .eq('seller_id', session.seller_id)
+      .maybeSingle()
+    if (!fallback.error && fallback.data) {
+      product = fallback.data as Record<string, unknown>
     }
   }
 
-  const body = JSON.parse(rawBody);
-  console.log("Instagram Webhook Event:", JSON.stringify(body, null, 2));
+  if (!product) return
 
-  // Always return 200 immediately so Meta doesn't retry
-  return NextResponse.json({ received: true }, { status: 200 });
+  const windowExpiresAt = new Date(Date.now() + WINDOW_MS).toISOString()
+  const basePrice = Number(product.price ?? 0)
+  const pricingType =
+    product.pricing_type === 'free' ||
+    product.pricing_type === 'pay_what_you_want' ||
+    product.pricing_type === 'fixed'
+      ? product.pricing_type
+      : basePrice <= 0
+        ? 'free'
+        : 'fixed'
+
+  const rawDiscount =
+    product.discount_percent != null
+      ? Number(product.discount_percent)
+      : Number(product.discount ?? 0)
+  const discountPct =
+    pricingType === 'fixed' ? Math.min(99, Math.max(0, rawDiscount)) : 0
+  const payableAmount =
+    pricingType === 'free'
+      ? 0
+      : Number((basePrice * (1 - discountPct / 100)).toFixed(2))
+
+  const accessToken = decryptSecret(igAccount.access_token_encrypted)
+  const productTitle = String(product.title || 'Digital Product')
+
+  // FREE PRODUCT: Skip Cashfree and deliver the signed download link immediately
+  if (pricingType === 'free' || payableAmount <= 0) {
+    const downloadUrl = await createProductSignedDownloadUrl({
+      assetUrl: typeof product.asset_url === 'string' ? product.asset_url : null,
+      productId: String(product.id),
+      productTitle,
+    })
+
+    const freeOrderId = `mm_ig_free_${String(session.id).replace(/-/g, '').slice(0, 24)}`
+    await recordFreeOrder({
+      admin,
+      productId: String(product.id),
+      sellerId: String(session.seller_id),
+      orderId: freeOrderId,
+    }).catch(() => {
+      // Non-fatal: still deliver the free link to the buyer
+    })
+
+    await sendInstagramDirectMessage({
+      igUserId: igAccount.ig_user_id,
+      accessToken,
+      recipientIgsid: params.customerIgsid,
+      text: `Here is your free download for ${productTitle}! This link expires in 1 hour.`,
+      linkButton: {
+        label: 'Download File',
+        url: downloadUrl,
+      },
+    })
+
+    const updateRes = await admin
+      .from('ig_dm_sessions')
+      .update({
+        customer_igsid: params.customerIgsid,
+        window_expires_at: windowExpiresAt,
+        signed_download_url: downloadUrl,
+        order_id: freeOrderId,
+        status: 'delivered',
+      })
+      .eq('id', session.id)
+
+    if (updateRes.error && isMissingColumnError(updateRes.error)) {
+      await admin
+        .from('ig_dm_sessions')
+        .update({
+          customer_igsid: params.customerIgsid,
+          window_expires_at: windowExpiresAt,
+          order_id: freeOrderId,
+          status: 'delivered',
+        })
+        .eq('id', session.id)
+    }
+    return
+  }
+
+  // PAID PRODUCT: Create real Cashfree Payment Link
+  const appBase =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || 'https://sellers.metricmart.in'
+  const storefrontBase =
+    process.env.NEXT_PUBLIC_STOREFRONT_URL?.trim() || 'https://metricmart.in'
+
+  const cfLink = await createCashfreePaymentLink({
+    sessionId: String(session.id),
+    amountInr: payableAmount,
+    productTitle,
+    productId: String(product.id),
+    sellerId: String(session.seller_id),
+    customerIgsid: params.customerIgsid,
+    notifyUrl: `${appBase}/api/webhooks/cashfree`,
+    returnUrl: `${storefrontBase}/a/${encodeURIComponent(String(product.id))}`,
+  })
+
+  const updateRes = await admin
+    .from('ig_dm_sessions')
+    .update({
+      customer_igsid: params.customerIgsid,
+      window_expires_at: windowExpiresAt,
+      cashfree_link_id: cfLink.linkId,
+      cashfree_link_url: cfLink.linkUrl,
+      status: 'link_sent',
+    })
+    .eq('id', session.id)
+
+  if (updateRes.error && isMissingColumnError(updateRes.error)) {
+    await admin
+      .from('ig_dm_sessions')
+      .update({
+        customer_igsid: params.customerIgsid,
+        window_expires_at: windowExpiresAt,
+        status: 'link_sent',
+      })
+      .eq('id', session.id)
+  }
+
+  await sendInstagramDirectMessage({
+    igUserId: igAccount.ig_user_id,
+    accessToken,
+    recipientIgsid: params.customerIgsid,
+    text: `Here's your secure payment link for ${productTitle} (₹${payableAmount.toLocaleString('en-IN')}). Once paid, I'll send your download link right here!`,
+    linkButton: {
+      label: 'Pay Now',
+      url: cfLink.linkUrl,
+    },
+  })
+}
+
+async function processWebhookPayload(body: MetaWebhookBody) {
+  for (const entry of body.entry ?? []) {
+    const igUserId = String(entry.id ?? '').trim()
+    if (!igUserId) continue
+
+    // Step 1: Comments
+    for (const change of entry.changes ?? []) {
+      if (change.field !== 'comments') continue
+      const val = change.value
+      if (!val?.id || !val.media?.id || !val.text || !val.from?.id) continue
+
+      await handleCommentEvent({
+        igUserId,
+        commentId: String(val.id),
+        mediaId: String(val.media.id),
+        commentText: String(val.text),
+        commenterIgsid: String(val.from.id),
+      }).catch(() => {
+        // Isolate per-event failures
+      })
+    }
+
+    // Step 2: Quick Reply / Postback / Text reply
+    for (const event of entry.messaging ?? []) {
+      if (event.message?.is_echo) continue
+      const senderId = String(event.sender?.id ?? '').trim()
+      if (!senderId) continue
+
+      const payload =
+        event.postback?.payload ??
+        event.message?.quick_reply?.payload ??
+        null
+
+      if (!payload && !event.message?.text) continue
+
+      await handleMessagingInteraction({
+        igUserId,
+        customerIgsid: senderId,
+        payload,
+      }).catch(() => {
+        // Isolate per-event failures
+      })
+    }
+  }
+}
+
+// 1. Meta Webhook Verification Handshake (GET)
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url)
+  const mode = searchParams.get('hub.mode')
+  const token = searchParams.get('hub.verify_token')
+  const challenge = searchParams.get('hub.challenge') ?? ''
+  const expectedToken = process.env.META_WEBHOOK_VERIFY_TOKEN?.trim()
+
+  if (
+    mode === 'subscribe' &&
+    Boolean(expectedToken) &&
+    Boolean(token) &&
+    safeEqual(token!, expectedToken!)
+  ) {
+    return new NextResponse(challenge, {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain' },
+    })
+  }
+
+  return new NextResponse('Forbidden', { status: 403 })
+}
+
+// 2. Receive Real-Time Instagram Events (POST)
+export async function POST(req: NextRequest) {
+  const rawBody = await req.text()
+  if (rawBody.length > MAX_WEBHOOK_BYTES) {
+    return NextResponse.json({ error: 'Payload too large' }, { status: 413 })
+  }
+
+  const signature = req.headers.get('x-hub-signature-256')
+  if (!verifyMetaSignature(rawBody, signature)) {
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+  }
+
+  let body: MetaWebhookBody
+  try {
+    body = JSON.parse(rawBody) as MetaWebhookBody
+  } catch {
+    return NextResponse.json({ error: 'Malformed JSON' }, { status: 400 })
+  }
+
+  // Acknowledge 200 OK fast; process Graph API & Cashfree calls after response
+  after(async () => {
+    await processWebhookPayload(body)
+  })
+
+  return NextResponse.json({ received: true }, { status: 200 })
 }

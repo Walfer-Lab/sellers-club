@@ -40,11 +40,10 @@ export default function GoogleAnalyticsSetup({
       role="dialog"
       aria-live="polite"
       aria-label="Analytics cookie consent"
-      className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-sm z-80 rounded-2xl border border-white/15 bg-neutral-950/90 backdrop-blur-xl text-white shadow-2xl px-4 py-3.5 font-general"
+      className="fixed bottom-4 right-4 left-4 sm:left-auto sm:max-w-sm z-80 ui-popover p-4"
     >
-      <p className="text-xs font-medium text-neutral-200 leading-relaxed">
-        Sellers Club uses privacy-friendly cookies to keep storefront and seller
-        analytics unified. No personal data is shared.
+      <p className="text-[13px] text-[#6E6E73] leading-relaxed">
+        MetricMart Sellers uses privacy-friendly cookies to keep storefront and seller analytics accurate. No personal data is shared.
       </p>
       <div className="mt-3 flex items-center justify-end gap-2">
         <button
@@ -53,7 +52,7 @@ export default function GoogleAnalyticsSetup({
             persistConsentChoice('denied')
             setShowBanner(false)
           }}
-          className="px-3 py-1.5 rounded-xl text-xs font-semibold text-neutral-300 border border-white/15 hover:bg-white/10 transition-colors cursor-pointer"
+          className="ui-btn-secondary min-h-[32px] px-3 text-[13px]"
         >
           Decline
         </button>
@@ -67,7 +66,7 @@ export default function GoogleAnalyticsSetup({
             })
             setShowBanner(false)
           }}
-          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-neutral-950 hover:bg-neutral-200 transition-colors cursor-pointer"
+          className="ui-btn-primary min-h-[32px] px-3.5 text-[13px]"
         >
           Accept
         </button>

@@ -3,12 +3,13 @@ import { redirect } from 'next/navigation'
 import ProductsTableClient, {
   type SellerProductRow,
 } from '@/components/Products/ProductsTableClient'
+import { isPaidSaleStatus } from '@/lib/dashboard/analyticsData'
 import { getCachedSellerContext } from '@/utils/sellerServer'
 
 export const metadata: Metadata = {
-  title: 'Products | Sellers Club',
+  title: 'Products | MetricMart Sellers',
   description:
-    'Manage all your digital products, update pricing, and toggle product live status on Sellers Club.',
+    'Search, price, publish, and track revenue across your digital product catalog.',
 }
 
 export const dynamic = 'force-dynamic'
@@ -19,7 +20,6 @@ interface ProductsPageProps {
     status?: string
     sort?: string
     page?: string
-    perPage?: string
   }>
 }
 
@@ -36,9 +36,7 @@ export default async function ProductsPage(props: ProductsPageProps) {
     searchParams?.sort === 'price_desc'
       ? searchParams.sort
       : 'newest'
-  const perPage = [6, 10, 20].includes(Number(searchParams?.perPage))
-    ? Number(searchParams?.perPage)
-    : 8
+  const perPage = 10
   const currentPage = Math.max(1, Number(searchParams?.page) || 1)
   const from = (currentPage - 1) * perPage
   const to = from + perPage - 1
@@ -65,40 +63,75 @@ export default async function ProductsPage(props: ProductsPageProps) {
     query = query.eq('is_live', false)
   }
 
-  if (sortParam === 'name_asc') {
-    query = query.order('title', { ascending: true })
-  } else if (sortParam === 'price_asc') {
-    query = query.order('price', { ascending: true })
-  } else if (sortParam === 'price_desc') {
-    query = query.order('price', { ascending: false })
-  } else {
-    query = query.order('created_at', { ascending: false })
+  if (sortParam === 'name_asc') query = query.order('title', { ascending: true })
+  else if (sortParam === 'price_asc') query = query.order('price', { ascending: true })
+  else if (sortParam === 'price_desc') query = query.order('price', { ascending: false })
+  else query = query.order('created_at', { ascending: false })
+
+  const [productsRes, salesRes, allCountRes, liveCountRes, draftCountRes] =
+    await Promise.all([
+      query.range(from, to),
+      supabase
+        .from('sales')
+        .select('product_id, amount_paid, status')
+        .eq('seller_id', user.id),
+      supabase
+        .from('products')
+        .select('id', { count: 'exact', head: true })
+        .eq('seller_id', user.id),
+      supabase
+        .from('products')
+        .select('id', { count: 'exact', head: true })
+        .eq('seller_id', user.id)
+        .eq('is_live', true),
+      supabase
+        .from('products')
+        .select('id', { count: 'exact', head: true })
+        .eq('seller_id', user.id)
+        .eq('is_live', false),
+    ])
+
+  const statsByProduct = new Map<string, { salesCount: number; revenue: number }>()
+  for (const sale of salesRes.data ?? []) {
+    if (!sale.product_id || !isPaidSaleStatus(sale.status)) continue
+    const curr = statsByProduct.get(String(sale.product_id)) ?? { salesCount: 0, revenue: 0 }
+    curr.salesCount += 1
+    curr.revenue += Number(sale.amount_paid ?? 0)
+    statsByProduct.set(String(sale.product_id), curr)
   }
 
-  const { data: products, count } = await query.range(from, to)
-
-  const rows: SellerProductRow[] = (products ?? []).map((p) => ({
-    id: String(p.id),
-    title: String(p.title ?? 'Untitled'),
-    category: p.category ?? null,
-    price: Number(p.price ?? 0),
-    discount: Number(p.discount ?? 0),
-    is_live: Boolean(p.is_live),
-    image_urls: Array.isArray(p.image_urls) ? (p.image_urls as string[]) : null,
-    asset_url: p.asset_url ?? null,
-    views: Number(p.views ?? 0),
-    created_at: String(p.created_at),
-  }))
+  const rows: SellerProductRow[] = (productsRes.data ?? []).map((p) => {
+    const prodStats = statsByProduct.get(String(p.id)) ?? { salesCount: 0, revenue: 0 }
+    return {
+      id: String(p.id),
+      title: String(p.title ?? 'Untitled'),
+      category: p.category ?? null,
+      price: Number(p.price ?? 0),
+      discount: Number(p.discount ?? 0),
+      is_live: Boolean(p.is_live),
+      image_urls: Array.isArray(p.image_urls) ? (p.image_urls as string[]) : null,
+      asset_url: p.asset_url ?? null,
+      views: Number(p.views ?? 0),
+      sales_count: prodStats.salesCount,
+      revenue: prodStats.revenue,
+      created_at: String(p.created_at),
+    }
+  })
 
   return (
     <ProductsTableClient
       products={rows}
-      totalCount={count ?? rows.length}
+      totalCount={productsRes.count ?? rows.length}
       currentPage={currentPage}
       perPage={perPage}
       initialQuery={searchQuery}
       initialStatus={statusParam}
       initialSort={sortParam}
+      statusCounts={{
+        all: allCountRes.count ?? 0,
+        live: liveCountRes.count ?? 0,
+        draft: draftCountRes.count ?? 0,
+      }}
     />
   )
 }

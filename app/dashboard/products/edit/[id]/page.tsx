@@ -1,15 +1,23 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { ArrowLeft02Icon } from '@hugeicons/core-free-icons'
-import EditProductForm from '@/components/Products/EditProductForm'
+import ProductForm from '@/components/Products/ProductForm'
+import type { PricingType, ProductEditorInitialData, ProductStatus } from '@/lib/products/schema'
 import { getCachedSellerContext } from '@/utils/sellerServer'
 
 export const metadata: Metadata = {
-  title: 'Edit Product | Sellers Club',
-  description:
-    'Update your product details, pricing, discount, ZIP file, and images on Sellers Club.',
+  title: 'Edit Product | MetricMart Sellers',
+  description: 'Update your product details, pricing, preview images, and files on MetricMart.',
+}
+
+export const dynamic = 'force-dynamic'
+
+function isMissingColumnError(error: { code?: string; message?: string } | null | undefined) {
+  if (!error) return false
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    /column .* (does not exist|schema cache)/i.test(error.message ?? '')
+  )
 }
 
 export default async function EditProductPage({
@@ -23,40 +31,73 @@ export default async function EditProductPage({
     redirect('/login')
   }
 
-  const { data: product, error } = await supabase
+  let product: Record<string, unknown> | null = null
+  const primaryRes = await supabase
     .from('products')
     .select(
-      'id, title, description, category, price, discount, asset_url, image_urls, properties'
+      'id, title, description, category, pricing_type, price, suggested_price, discount_percent, discount, status, is_live, asset_url, image_urls, properties'
     )
     .eq('id', id)
     .eq('seller_id', user.id)
     .single()
 
-  if (error || !product) {
+  if (!primaryRes.error && primaryRes.data) {
+    product = primaryRes.data as Record<string, unknown>
+  } else if (isMissingColumnError(primaryRes.error)) {
+    const fallbackRes = await supabase
+      .from('products')
+      .select(
+        'id, title, description, category, price, discount, is_live, asset_url, image_urls, properties'
+      )
+      .eq('id', id)
+      .eq('seller_id', user.id)
+      .single()
+    if (!fallbackRes.error && fallbackRes.data) {
+      product = fallbackRes.data as Record<string, unknown>
+    }
+  }
+
+  if (!product) {
     redirect('/dashboard/products')
   }
 
-  return (
-    <main className="max-w-3xl px-4 sm:px-7 py-6 space-y-6 font-general">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/dashboard/products"
-          aria-label="Back to products"
-          className="w-9 h-9 rounded-full border border-gray-200 bg-white hover:bg-neutral-100 flex items-center justify-center text-neutral-700 transition-colors shrink-0"
-        >
-          <HugeiconsIcon icon={ArrowLeft02Icon} size={17} />
-        </Link>
-        <div>
-          <h1 className="font-cabinet text-2xl font-bold tracking-tight text-neutral-950">
-            Edit Product
-          </h1>
-          <p className="text-xs font-medium text-neutral-500">
-            Update details, preview images, or replace your .zip archive.
-          </p>
-        </div>
-      </div>
+  const rawPricingType = product.pricing_type
+  const pricing_type: PricingType =
+    rawPricingType === 'fixed' ||
+    rawPricingType === 'pay_what_you_want' ||
+    rawPricingType === 'free'
+      ? rawPricingType
+      : Number(product.price ?? 0) === 0
+        ? 'free'
+        : 'fixed'
 
-      <EditProductForm product={product} />
-    </main>
-  )
+  const status: ProductStatus =
+    product.status === 'published' || product.status === 'draft'
+      ? product.status
+      : Boolean(product.is_live)
+        ? 'published'
+        : 'draft'
+
+  const initialProduct: ProductEditorInitialData = {
+    id: String(product.id),
+    title: String(product.title ?? ''),
+    description: String(product.description ?? ''),
+    category: String(product.category ?? ''),
+    pricing_type,
+    price: Number(product.price ?? 0),
+    suggested_price:
+      product.suggested_price != null ? Number(product.suggested_price) : null,
+    discount_percent:
+      product.discount_percent != null
+        ? Number(product.discount_percent)
+        : Number(product.discount ?? 0),
+    discount: Number(product.discount ?? 0),
+    status,
+    is_live: Boolean(product.is_live),
+    asset_url: typeof product.asset_url === 'string' ? product.asset_url : null,
+    image_urls: (product.image_urls as string[] | string | null | undefined) ?? null,
+    properties: (product.properties as Record<string, string> | null | undefined) ?? null,
+  }
+
+  return <ProductForm mode="edit" initialProduct={initialProduct} />
 }

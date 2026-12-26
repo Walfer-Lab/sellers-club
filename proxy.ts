@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { sanitizeNextPath } from '@/utils/authRedirect'
 
 function getSupabasePublicConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!
@@ -13,8 +14,13 @@ function getSupabasePublicConfig() {
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
 
-  // Do not run token refresh on logout or auth callback routes
-  if (pathname === '/logout' || pathname.startsWith('/auth/callback')) {
+  // Never run auth refresh or redirects on webhooks, logout, or auth callback routes
+  if (
+    pathname === '/api/webhooks' ||
+    pathname.startsWith('/api/webhooks/') ||
+    pathname === '/logout' ||
+    pathname.startsWith('/auth/callback')
+  ) {
     return NextResponse.next({ request })
   }
 
@@ -46,7 +52,12 @@ export async function proxy(request: NextRequest) {
   // 1. Protect /dashboard routes from unauthenticated users
   if (!user && pathname.startsWith('/dashboard')) {
     const redirectUrl = request.nextUrl.clone()
+    const nextPath = sanitizeNextPath(`${pathname}${request.nextUrl.search}`)
     redirectUrl.pathname = '/login'
+    redirectUrl.search = ''
+    if (nextPath !== '/dashboard') {
+      redirectUrl.searchParams.set('next', nextPath)
+    }
 
     const redirectResponse = NextResponse.redirect(redirectUrl)
     supabaseResponse.cookies.getAll().forEach((cookie) => {
@@ -57,10 +68,8 @@ export async function proxy(request: NextRequest) {
 
   // 2. Redirect logged-in users away from /login
   if (user && pathname === '/login') {
-    const redirectUrl = request.nextUrl.clone()
-    redirectUrl.pathname = '/dashboard'
-
-    const redirectResponse = NextResponse.redirect(redirectUrl)
+    const nextPath = sanitizeNextPath(request.nextUrl.searchParams.get('next'))
+    const redirectResponse = NextResponse.redirect(new URL(nextPath, request.url))
     supabaseResponse.cookies.getAll().forEach((cookie) => {
       redirectResponse.cookies.set(cookie)
     })
@@ -72,6 +81,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!api/webhooks(?:/|$)|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }
