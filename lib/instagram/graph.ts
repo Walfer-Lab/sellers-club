@@ -21,12 +21,18 @@ export interface IgMediaReel {
 }
 
 interface GraphErrorPayload {
-  error?: { message?: string; code?: number }
+  error?: {
+    message?: string
+    type?: string
+    code?: number
+    error_subcode?: number
+  }
 }
 
 async function graphRequest<T>(
   url: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  contextLabel = 'graph_request'
 ): Promise<T> {
   const res = await fetch(url, {
     ...init,
@@ -39,7 +45,17 @@ async function graphRequest<T>(
 
   const payload = (await res.json().catch(() => ({}))) as T & GraphErrorPayload
   if (!res.ok) {
-    const errMsg = payload?.error?.message || `Meta Graph API error (${res.status})`
+    const errObj = payload?.error
+    const errMsg = errObj?.message || `Meta Graph API error (${res.status})`
+    // Safe structured logging — never prints secrets, access tokens, or OAuth codes
+    console.error('[Instagram Graph API] Request failed', {
+      step: contextLabel,
+      status: res.status,
+      code: errObj?.code ?? null,
+      subcode: errObj?.error_subcode ?? null,
+      type: errObj?.type ?? null,
+      message: errMsg,
+    })
     throw new Error(errMsg)
   }
   return payload
@@ -65,7 +81,11 @@ export async function exchangeCodeForShortToken(
   url.searchParams.set('redirect_uri', redirectUri)
   url.searchParams.set('code', code)
 
-  const data = await graphRequest<{ access_token?: string }>(url.toString())
+  const data = await graphRequest<{ access_token?: string }>(
+    url.toString(),
+    {},
+    'exchange_code_for_short_token'
+  )
   if (!data.access_token) {
     throw new Error('Meta did not return an access token.')
   }
@@ -85,7 +105,7 @@ export async function exchangeForLongLivedToken(
   const data = await graphRequest<{
     access_token?: string
     expires_in?: number
-  }>(url.toString())
+  }>(url.toString(), {}, 'exchange_long_lived_token')
 
   if (!data.access_token) {
     throw new Error('Failed to upgrade to a 60-day long-lived token.')
@@ -122,7 +142,7 @@ export async function fetchConnectedIgAccount(
           profile_picture_url?: string
         }
       }>
-    }>(pagesUrl.toString())
+    }>(pagesUrl.toString(), {}, 'fetch_pages_ig_account')
 
     const igAccount = pagesData.data?.find(
       (page) => page.instagram_business_account?.id
@@ -147,7 +167,7 @@ export async function fetchConnectedIgAccount(
     id?: string
     username?: string
     profile_picture_url?: string
-  }>(meUrl.toString())
+  }>(meUrl.toString(), {}, 'fetch_me_ig_account')
 
   if (!me.id || !me.username) {
     throw new Error(
@@ -170,7 +190,11 @@ export async function subscribeAccountWebhooks(
   url.searchParams.set('subscribed_fields', 'comments,messages,messaging_postbacks')
   url.searchParams.set('access_token', accessToken)
 
-  await graphRequest<{ success?: boolean }>(url.toString(), { method: 'POST' })
+  await graphRequest<{ success?: boolean }>(
+    url.toString(),
+    { method: 'POST' },
+    'subscribe_account_webhooks'
+  )
 }
 
 export async function fetchSellerReels(

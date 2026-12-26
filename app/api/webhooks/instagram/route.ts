@@ -355,10 +355,12 @@ async function handleMessagingInteraction(params: {
   }
 
   // PAID PRODUCT: Create real Cashfree Payment Link
-  const appBase =
+  const appBase = (
     process.env.NEXT_PUBLIC_APP_URL?.trim() || 'https://sellers.metricmart.in'
-  const storefrontBase =
+  ).replace(/\/+$/, '')
+  const storefrontBase = (
     process.env.NEXT_PUBLIC_STOREFRONT_URL?.trim() || 'https://metricmart.in'
+  ).replace(/\/+$/, '')
 
   const cfLink = await createCashfreePaymentLink({
     sessionId: String(session.id),

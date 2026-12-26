@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/utils/SupabaseServer'
 import { createAdminClient } from '@/utils/SupabaseAdmin'
 import { encryptSecret, safeEqual } from '@/lib/crypto'
+import { resolveInstagramRedirectUri } from '@/lib/instagram/config'
 import {
   exchangeCodeForShortToken,
   exchangeForLongLivedToken,
@@ -21,7 +22,13 @@ function redirectToChannel(origin: string, query: string): NextResponse {
       },
     }
   )
-  response.cookies.set(STATE_COOKIE, '', { path: '/', maxAge: 0 })
+  response.cookies.set(STATE_COOKIE, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0,
+  })
   return response
 }
 
@@ -30,8 +37,13 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get('code')?.trim()
   const state = searchParams.get('state')?.trim()
   const providerError = searchParams.get('error')
+  const providerErrorDesc = searchParams.get('error_description')
 
   if (providerError) {
+    console.error('[Instagram OAuth] Provider returned error', {
+      error: providerError,
+      description: providerErrorDesc ?? null,
+    })
     return redirectToChannel(origin, '?error=cancelled')
   }
 
@@ -48,31 +60,37 @@ export async function GET(request: NextRequest) {
     )
   }
 
-  // Validate CSRF state cookie if initiated via /api/integrations/instagram/start
   const expectedState = request.cookies.get(STATE_COOKIE)?.value ?? ''
   if (expectedState && (!state || !safeEqual(state, expectedState))) {
+    console.error('[Instagram OAuth] State validation mismatch', {
+      hasCookie: Boolean(expectedState),
+      hasStateParam: Boolean(state),
+    })
     return redirectToChannel(origin, '?error=invalid_state')
   }
 
   if (!code) {
+    console.error('[Instagram OAuth] Missing authorization code in callback')
     return redirectToChannel(origin, '?error=missing_code')
   }
 
-  const callbackUri =
-    process.env.META_REDIRECT_URI?.trim() ||
-    `${origin}/api/integrations/instagram/callback`
+  const callbackUri = resolveInstagramRedirectUri(origin)
+  let step = 'exchange_code_for_short_token'
 
   try {
-    // 1. Exchange code -> short-lived token
+    // 1. Exchange code -> short-lived token (exact same redirect_uri used in /start)
     const shortToken = await exchangeCodeForShortToken(code, callbackUri)
 
     // 2. Upgrade -> 60-day long-lived token via graph.facebook.com/v21.0
+    step = 'exchange_long_lived_token'
     const { accessToken, expiresAt } = await exchangeForLongLivedToken(shortToken)
 
     // 3. Fetch connected Instagram Professional account ID, username, and avatar
+    step = 'fetch_connected_ig_account'
     const igProfile = await fetchConnectedIgAccount(accessToken)
 
     // 4. Encrypt token server-side (AES-256-GCM) and upsert into ig_accounts
+    step = 'encrypt_and_save_ig_account'
     const accessTokenEncrypted = encryptSecret(accessToken)
     const admin = createAdminClient()
 
@@ -90,16 +108,29 @@ export async function GET(request: NextRequest) {
     )
 
     if (upsertError) {
+      console.error('[Instagram OAuth] Failed to save ig_accounts row', {
+        code: upsertError.code ?? null,
+        message: upsertError.message,
+      })
       return redirectToChannel(origin, '?error=save_failed')
     }
 
-    // 5. Subscribe account to Instagram webhooks
-    await subscribeAccountWebhooks(igProfile.igUserId, accessToken).catch(() => {
-      // Account is saved; webhook subscription can be retried if Meta denies fields temporarily
+    // 5. Subscribe account to Instagram webhooks (non-fatal if Meta temporarily denies)
+    step = 'subscribe_account_webhooks'
+    await subscribeAccountWebhooks(igProfile.igUserId, accessToken).catch((err) => {
+      console.error('[Instagram OAuth] Webhook subscription failed', {
+        igUserId: igProfile.igUserId,
+        message: err instanceof Error ? err.message : 'Unknown error',
+      })
     })
 
     return redirectToChannel(origin, '?connected=true')
-  } catch {
+  } catch (err) {
+    console.error('[Instagram OAuth] Callback failed', {
+      step,
+      redirectUri: callbackUri,
+      message: err instanceof Error ? err.message : 'Unknown error',
+    })
     return redirectToChannel(origin, '?error=oauth_failed')
   }
 }
