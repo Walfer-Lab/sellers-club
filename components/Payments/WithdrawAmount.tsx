@@ -8,6 +8,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { createClient } from '@/utils/SupabaseClient'
+import { trackSellerPayoutRequested } from '@/lib/analytics'
 
 type Props = {
   onClose: () => void
@@ -89,6 +90,7 @@ export default function WithdrawAmount({ onClose }: Props) {
     if (insertErr) {
       setError('Unable to submit withdrawal request right now. Please try again.')
     } else {
+      trackSellerPayoutRequested({ amount: parsedAmount })
       setSuccess(true)
       window.setTimeout(onClose, 900)
     }

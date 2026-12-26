@@ -4,6 +4,7 @@ import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import { Loading03Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { createClient } from '@/utils/SupabaseClient'
+import { trackSellerLogin } from '@/lib/analytics'
 
 // ============================================================
 // Config
@@ -178,6 +179,9 @@ export default function LoginModule({
         setOtp(['', '', '', '', '', ''])
         inputRefs.current[0]?.focus()
         return
+      }
+      if (otpType === 'email') {
+        trackSellerLogin('email_otp')
       }
       onSuccess()
     } catch {

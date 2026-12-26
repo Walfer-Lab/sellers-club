@@ -20,6 +20,10 @@ import { createProduct, markProductLive } from '@/app/actions/Products'
 import { createClient } from '@/utils/SupabaseClient'
 import { CATEGORIES } from '@/utils/constants'
 import {
+  trackSellerProductCreated,
+  trackSellerProductPublished,
+} from '@/lib/analytics'
+import {
   ALLOWED_IMAGE_TYPES,
   MAX_IMAGE_BYTES,
   PRODUCT_ASSETS_BUCKET,
@@ -247,10 +251,22 @@ export default function CreateProductForm() {
         )
       }
 
+      trackSellerProductCreated({
+        productId: createRes.id,
+        category,
+        price: Number(price),
+      })
+
       const publishRes = await markProductLive(createRes.id)
       if (publishRes.error) {
         throw new Error(publishRes.error)
       }
+
+      trackSellerProductPublished({
+        productId: createRes.id,
+        isLive: true,
+        category,
+      })
 
       router.push('/dashboard/products')
       router.refresh()

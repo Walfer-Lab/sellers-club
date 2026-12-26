@@ -22,6 +22,10 @@ import {
   ViewIcon,
 } from '@hugeicons/core-free-icons'
 import { deleteSellerProduct, toggleProductLive } from '@/app/actions/Products'
+import {
+  trackSellerButtonClick,
+  trackSellerProductPublished,
+} from '@/lib/analytics'
 
 export interface SellerProductRow {
   id: string
@@ -160,7 +164,15 @@ export default function ProductsTableClient({
   const handleToggleLive = async (product: SellerProductRow) => {
     setBusyId(product.id)
     setOpenMenuId(null)
-    await toggleProductLive(product.id, !product.is_live)
+    const nextLive = !product.is_live
+    const res = await toggleProductLive(product.id, nextLive)
+    if (!res?.error) {
+      trackSellerProductPublished({
+        productId: product.id,
+        isLive: nextLive,
+        category: product.category,
+      })
+    }
     setBusyId(null)
     router.refresh()
   }
@@ -193,6 +205,12 @@ export default function ProductsTableClient({
         </h1>
         <Link
           href="/dashboard/products/new"
+          onClick={() =>
+            trackSellerButtonClick({
+              label: 'add_product_cta',
+              location: 'seller_products_header',
+            })
+          }
           className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-neutral-950 text-white text-xs sm:text-[13px] font-semibold hover:bg-neutral-800 transition-colors whitespace-nowrap shrink-0"
         >
           <HugeiconsIcon icon={PlusSignIcon} size={15} strokeWidth={2.2} />

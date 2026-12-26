@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Navbar from "@/components/CommonUI/Navbar";
+import SellerIdentitySync from "@/components/Analytics/SellerIdentitySync";
 import { getCachedSellerContext } from "@/utils/sellerServer";
 
 export const metadata: Metadata = {
@@ -13,10 +14,11 @@ export default async function DashboardLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { profile } = await getCachedSellerContext();
+  const { user, profile } = await getCachedSellerContext();
 
   return (
     <div className="min-h-screen bg-[#F7F7F8] flex flex-col lg:flex-row">
+      <SellerIdentitySync userId={user?.id ?? null} />
       <Navbar
         sellerName={profile?.full_name || "Sellers Club"}
         sellerEmail={profile?.email || ""}
