@@ -129,25 +129,25 @@ export default function AnalyticsDashboardClient({
   const igFunnel = useMemo(() => computeIgFunnel(filteredSessions), [filteredSessions])
 
   return (
-    <div className="space-y-5 w-full min-w-0">
+    <div className="space-y-6 w-full min-w-0">
       {/* Header */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+        <div className="min-w-0">
+          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight truncate">
             Analytics
           </h1>
-          <p className="text-[13px] text-[#6E6E73] mt-0.5">
-            See what you earned, what sold best, and where your buyers come from.
+          <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
+            See what you earned, what sold best, and where your buyers come from
           </p>
         </div>
 
-        <div className="inline-flex items-center p-0.5 rounded-[10px] bg-[#F2F2F7] self-start sm:self-auto">
+        <div className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex items-center p-0.5 rounded-[10px] bg-[#F2F2F7]">
           {RANGE_OPTIONS.map((opt) => (
             <button
               key={opt.key}
               type="button"
               onClick={() => setRange(opt.key)}
-              className={`px-2.5 h-7 rounded-[8px] text-[12.5px] font-medium border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 transition-colors cursor-pointer ${
+              className={`px-2 sm:px-2.5 h-7 rounded-[8px] text-[12.5px] font-medium border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 transition-colors cursor-pointer whitespace-nowrap ${
                 range === opt.key
                   ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
                   : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -222,21 +222,21 @@ export default function AnalyticsDashboardClient({
       {/* 2. Trend Chart */}
       <section className="ui-card p-4 sm:p-5 space-y-3.5 min-w-0">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+          <div className="min-w-0">
+            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
               {chartMetric === 'revenue' ? 'Sales Over Time' : 'Orders Over Time'}
             </h2>
-            <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
-              Your daily numbers for the selected time range.
+            <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
+              Your daily numbers for the selected time range
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex p-0.5 rounded-[10px] bg-[#F2F2F7]">
+          <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
+            <div className="grid grid-cols-2 w-full sm:w-auto sm:inline-flex p-0.5 rounded-[10px] bg-[#F2F2F7]">
               <button
                 type="button"
                 onClick={() => setChartMetric('revenue')}
-                className={`px-2.5 h-6 rounded-[8px] text-[12px] font-medium border-0 outline-none cursor-pointer ${
+                className={`px-2.5 h-6 rounded-[8px] text-[12px] font-medium border-0 outline-none cursor-pointer whitespace-nowrap ${
                   chartMetric === 'revenue' ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#6E6E73]'
                 }`}
               >
@@ -245,7 +245,7 @@ export default function AnalyticsDashboardClient({
               <button
                 type="button"
                 onClick={() => setChartMetric('orders')}
-                className={`px-2.5 h-6 rounded-[8px] text-[12px] font-medium border-0 outline-none cursor-pointer ${
+                className={`px-2.5 h-6 rounded-[8px] text-[12px] font-medium border-0 outline-none cursor-pointer whitespace-nowrap ${
                   chartMetric === 'orders' ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#6E6E73]'
                 }`}
               >
@@ -253,11 +253,11 @@ export default function AnalyticsDashboardClient({
               </button>
             </div>
 
-            <div className="inline-flex p-0.5 rounded-[10px] bg-[#F2F2F7]">
+            <div className="grid grid-cols-2 w-full sm:w-auto sm:inline-flex p-0.5 rounded-[10px] bg-[#F2F2F7]">
               <button
                 type="button"
                 onClick={() => setChartType('area')}
-                className={`px-2.5 h-6 rounded-[8px] text-[12px] font-medium border-0 outline-none cursor-pointer ${
+                className={`px-2.5 h-6 rounded-[8px] text-[12px] font-medium border-0 outline-none cursor-pointer whitespace-nowrap ${
                   chartType === 'area' ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#6E6E73]'
                 }`}
               >
@@ -266,7 +266,7 @@ export default function AnalyticsDashboardClient({
               <button
                 type="button"
                 onClick={() => setChartType('bar')}
-                className={`px-2.5 h-6 rounded-[8px] text-[12px] font-medium border-0 outline-none cursor-pointer ${
+                className={`px-2.5 h-6 rounded-[8px] text-[12px] font-medium border-0 outline-none cursor-pointer whitespace-nowrap ${
                   chartType === 'bar' ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#6E6E73]'
                 }`}
               >
@@ -340,18 +340,18 @@ export default function AnalyticsDashboardClient({
       <div className={`grid grid-cols-1 ${igConnected ? 'lg:grid-cols-2' : ''} gap-4 lg:gap-5`}>
         <section className="ui-card p-4 sm:p-5 space-y-3.5 min-w-0">
           <div>
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
               Where Sales Came From
             </h2>
-            <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
-              Compare your online store and Instagram chat sales.
+            <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
+              Compare your online store and Instagram chat sales
             </p>
           </div>
 
           <div className="space-y-3.5">
             {channels.map((ch) => (
               <div key={ch.channel} className="space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2 text-[13px]">
                   <span className="font-medium text-[#1D1D1F]">
                     {ch.channel === 'web' ? 'Online Store' : 'Instagram Chat'}
                   </span>
@@ -378,11 +378,11 @@ export default function AnalyticsDashboardClient({
         {igConnected && (
           <section className="ui-card p-4 sm:p-5 space-y-3.5 min-w-0">
             <div>
-              <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+              <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
                 Instagram Chat Flow
               </h2>
-              <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
-                How many comments turned into paid orders.
+              <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
+                How many comments turned into paid orders
               </p>
             </div>
 
@@ -410,13 +410,13 @@ export default function AnalyticsDashboardClient({
       </div>
 
       {/* 5. Top Products */}
-      <section className="space-y-2.5 min-w-0">
+      <section className="space-y-3 min-w-0">
         <div>
-          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
             Best-Selling Products
           </h2>
-          <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
-            Products ranked by sales in this time range.
+          <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
+            Products ranked by sales in this time range
           </p>
         </div>
 
@@ -447,7 +447,7 @@ export default function AnalyticsDashboardClient({
                       <tr key={prod.id} className="hover:bg-[#FAFAFC] transition-colors">
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-[7px] bg-[#F5F5F7] overflow-hidden shrink-0 flex items-center justify-center">
+                            <div className="w-8 h-8 rounded-[9px] bg-[#F5F5F7] overflow-hidden shrink-0 flex items-center justify-center">
                               {hasThumb ? (
                                 <Image
                                   src={prod.image_url!}

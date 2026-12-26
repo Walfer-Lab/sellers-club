@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -17,6 +17,7 @@ import {
   PackageIcon,
   PencilEdit02Icon,
   PlusSignIcon,
+  RefreshIcon,
 } from '@hugeicons/core-free-icons'
 import InfoTip from '@/components/UI/InfoTip'
 import MacModal from '@/components/UI/MacModal'
@@ -90,6 +91,7 @@ export default function InstagramChannelClient({
 
   const [account, setAccount] = useState<ConnectedIgAccount | null>(initialAccount)
   const [automations, setAutomations] = useState<SellerAutomationItem[]>(initialAutomations)
+  const [refreshing, setRefreshing] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SellerAutomationItem | null>(null)
@@ -316,6 +318,48 @@ export default function InstagramChannelClient({
     }
   }
 
+  const stripFacebookOAuthHash = () => {
+    if (typeof window !== 'undefined' && window.location.hash === '#_=_') {
+      const cleanUrl = `${window.location.pathname}${window.location.search}`
+      window.history.replaceState(null, '', cleanUrl)
+    }
+  }
+
+  useEffect(() => {
+    stripFacebookOAuthHash()
+  }, [])
+
+  const handleRefresh = async () => {
+    if (refreshing) return
+    stripFacebookOAuthHash()
+    setRefreshing(true)
+    try {
+      const res = await fetch('/api/integrations/instagram/automations', {
+        cache: 'no-store',
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        account?: ConnectedIgAccount | null
+        automations?: SellerAutomationItem[]
+        error?: string
+      }
+      if (!res.ok) {
+        toast.error(data.error || 'Could not refresh Instagram status.')
+        return
+      }
+      if ('account' in data) {
+        setAccount(data.account ?? null)
+      }
+      if (Array.isArray(data.automations)) {
+        setAutomations(data.automations)
+      }
+      toast.success('Instagram status refreshed.')
+    } catch {
+      toast.error('Network error while refreshing.')
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   const handleDisconnect = async () => {
     if (disconnecting) return
     setDisconnecting(true)
@@ -339,27 +383,46 @@ export default function InstagramChannelClient({
   const tokenMeta = account ? getTokenLabel(account.token_expires_at) : null
 
   return (
-    <div className="space-y-5 w-full min-w-0">
+    <div className="space-y-6 w-full min-w-0">
       {/* Header */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+        <div className="min-w-0">
+          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight truncate">
             Channels
           </h1>
-          <p className="text-[13px] text-[#6E6E73] mt-0.5">
-            Automatically reply to Instagram comments and send your buying links in chat.
+          <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
+            Automatically reply to Instagram comments and send your buying links in chat
           </p>
         </div>
 
         {account && (
-          <button
-            type="button"
-            onClick={() => void openReelPicker(false)}
-            className="ui-btn-primary self-start sm:self-auto"
-          >
-            <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} />
-            <span>New Automation</span>
-          </button>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => void handleRefresh()}
+              aria-label="Refresh Instagram status and stats"
+              title="Refresh"
+              className="ui-btn-secondary w-8 px-0 justify-center sm:w-auto sm:px-3.5 shrink-0"
+            >
+              <HugeiconsIcon
+                icon={RefreshIcon}
+                size={14}
+                strokeWidth={1.85}
+                className={refreshing ? 'animate-spin text-[#1D1D1F]' : 'text-[#6E6E73]'}
+              />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void openReelPicker(false)}
+              className="ui-btn-primary flex-1 justify-center sm:flex-none whitespace-nowrap"
+            >
+              <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} className="shrink-0" />
+              <span>New Automation</span>
+            </button>
+          </div>
         )}
       </header>
 
@@ -375,74 +438,118 @@ export default function InstagramChannelClient({
 
       {/* Not Connected Card */}
       {!account ? (
-        <section className="ui-card p-5 sm:p-6 space-y-5">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3 min-w-0">
-              <HugeiconsIcon
-                icon={InstagramIcon}
-                size={20}
-                strokeWidth={1.75}
-                className="text-[#1D1D1F] shrink-0 mt-0.5"
-              />
-              <div className="min-w-0">
-                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-                  Instagram Chat Sales
-                </h2>
-                <p className="text-[13px] text-[#6E6E73] mt-0.5 max-w-xl leading-relaxed">
-                  Turn comments on your Reels into private Cashfree payment links and instant product delivery—completely optional.
+        <section className="ui-card p-4 sm:p-6 space-y-5">
+          {/* Banner with reserved image space */}
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-4 md:gap-6 items-center">
+            <div className="space-y-2.5 min-w-0">
+              <div className="flex items-center justify-between gap-3">
+                <div className="inline-flex items-center gap-2 min-w-0">
+                  <HugeiconsIcon
+                    icon={InstagramIcon}
+                    size={19}
+                    strokeWidth={1.75}
+                    className="text-[#1D1D1F] shrink-0"
+                  />
+                  <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#1D1D1F] truncate">
+                    Instagram Chat Sales
+                  </h2>
+                </div>
+
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#6E6E73] shrink-0">
+                  <span>Not connected</span>
+                  {initialError && (
+                    <InfoTip text={initialError} ariaLabel="Connection notice" align="right" />
+                  )}
+                </span>
+              </div>
+
+              <p className="text-[13px] text-[#6E6E73] leading-relaxed max-w-xl">
+                Turn comments on your Reels into private Cashfree payment links and instant product delivery—completely optional
+              </p>
+            </div>
+
+            <div
+              aria-label="Instagram channel banner image placeholder"
+              className="aspect-[16/9] md:aspect-[16/10] w-full rounded-[12px] bg-[#E5E5EA] flex items-center justify-center px-3 text-center"
+            >
+              <span className="text-[11px] font-medium font-mono text-[#86868B]">
+                /public/ig-banner.png
+              </span>
+            </div>
+          </div>
+
+          {/* 3 Steps with reserved gray image spaces & concentric corner rounding */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-[14px] bg-[#F5F5F7] p-3 flex flex-col gap-3">
+              <div
+                aria-label="Step 1 image placeholder"
+                className="aspect-[16/10] w-full rounded-[10px] bg-[#E5E5EA] flex items-center justify-center"
+              >
+                <span className="text-[11px] font-medium font-mono text-[#86868B]">
+                  /public/ig-step-1.png
+                </span>
+              </div>
+              <div className="px-1 pb-1 space-y-1">
+                <div className="flex items-center gap-1.5">
+                  <HugeiconsIcon icon={Film01Icon} size={14} strokeWidth={1.75} className="text-[#6E6E73] shrink-0" />
+                  <span className="text-[13px] font-semibold text-[#1D1D1F] truncate">
+                    1. Pick a Reel and trigger
+                  </span>
+                </div>
+                <p className="text-[12px] text-[#6E6E73] leading-relaxed">
+                  Reply to specific words like &ldquo;link&rdquo; or reply to every comment automatically
                 </p>
               </div>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#6E6E73] shrink-0">
-              <span>Not connected</span>
-              {initialError && (
-                <InfoTip text={initialError} ariaLabel="Connection notice" align="right" />
-              )}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="rounded-[10px] bg-[#F5F5F7] p-3.5 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <HugeiconsIcon icon={Film01Icon} size={15} strokeWidth={1.75} className="text-[#6E6E73] shrink-0" />
-                <span className="text-[12.5px] font-semibold text-[#1D1D1F]">
-                  1. Pick a Reel and trigger
+            <div className="rounded-[14px] bg-[#F5F5F7] p-3 flex flex-col gap-3">
+              <div
+                aria-label="Step 2 image placeholder"
+                className="aspect-[16/10] w-full rounded-[10px] bg-[#E5E5EA] flex items-center justify-center"
+              >
+                <span className="text-[11px] font-medium font-mono text-[#86868B]">
+                  /public/ig-step-2.png
                 </span>
               </div>
-              <p className="text-[12px] text-[#6E6E73] leading-relaxed">
-                Reply to specific words like &ldquo;link&rdquo; or reply to every comment automatically.
-              </p>
+              <div className="px-1 pb-1 space-y-1">
+                <div className="flex items-center gap-1.5">
+                  <HugeiconsIcon icon={Message01Icon} size={14} strokeWidth={1.75} className="text-[#6E6E73] shrink-0" />
+                  <span className="text-[13px] font-semibold text-[#1D1D1F] truncate">
+                    2. Send a welcome message
+                  </span>
+                </div>
+                <p className="text-[12px] text-[#6E6E73] leading-relaxed">
+                  When they tap the button in DMs, we automatically send them the Cashfree payment link
+                </p>
+              </div>
             </div>
 
-            <div className="rounded-[10px] bg-[#F5F5F7] p-3.5 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <HugeiconsIcon icon={Message01Icon} size={15} strokeWidth={1.75} className="text-[#6E6E73] shrink-0" />
-                <span className="text-[12.5px] font-semibold text-[#1D1D1F]">
-                  2. Send a welcome message
+            <div className="rounded-[14px] bg-[#F5F5F7] p-3 flex flex-col gap-3">
+              <div
+                aria-label="Step 3 image placeholder"
+                className="aspect-[16/10] w-full rounded-[10px] bg-[#E5E5EA] flex items-center justify-center"
+              >
+                <span className="text-[11px] font-medium font-mono text-[#86868B]">
+                  /public/ig-step-3.png
                 </span>
               </div>
-              <p className="text-[12px] text-[#6E6E73] leading-relaxed">
-                When they tap the button in DMs, we automatically send them the Cashfree payment link.
-              </p>
-            </div>
-
-            <div className="rounded-[10px] bg-[#F5F5F7] p-3.5 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <HugeiconsIcon icon={FlashIcon} size={15} strokeWidth={1.75} className="text-[#6E6E73] shrink-0" />
-                <span className="text-[12.5px] font-semibold text-[#1D1D1F]">
-                  3. Send the download automatically
-                </span>
+              <div className="px-1 pb-1 space-y-1">
+                <div className="flex items-center gap-1.5">
+                  <HugeiconsIcon icon={FlashIcon} size={14} strokeWidth={1.75} className="text-[#6E6E73] shrink-0" />
+                  <span className="text-[13px] font-semibold text-[#1D1D1F] truncate">
+                    3. Send the download automatically
+                  </span>
+                </div>
+                <p className="text-[12px] text-[#6E6E73] leading-relaxed">
+                  Once they pay (or immediately for freebies), we send their download link in chat
+                </p>
               </div>
-              <p className="text-[12px] text-[#6E6E73] leading-relaxed">
-                Once they pay (or immediately for freebies), we send their download link in chat.
-              </p>
             </div>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-[#E5E5EA] pt-4">
             <div className="inline-flex items-center gap-1.5 text-[12px] text-[#6E6E73]">
-              <span>Requires a public Instagram Creator or Business account.</span>
+              <span>Requires a public Instagram Creator or Business account</span>
               <InfoTip
                 text="In Instagram, open Settings → Messages → Connected Tools and turn on Allow Access to Messages."
                 ariaLabel="Instagram setup steps"
@@ -450,10 +557,10 @@ export default function InstagramChannelClient({
               />
             </div>
 
-            <div className="inline-flex items-center gap-2 self-start sm:self-auto">
+            <div className="w-full sm:w-auto">
               <a
                 href="/api/integrations/instagram/start"
-                className={`ui-btn-primary shrink-0 ${!metaLoginConfigured ? 'pointer-events-none opacity-50' : ''}`}
+                className={`ui-btn-primary w-full justify-center sm:w-auto shrink-0 ${!metaLoginConfigured ? 'pointer-events-none opacity-50' : ''}`}
               >
                 <HugeiconsIcon icon={Link01Icon} size={14} strokeWidth={2} />
                 <span>Connect Instagram</span>
@@ -464,8 +571,8 @@ export default function InstagramChannelClient({
       ) : (
         <>
           {/* Connected Account Status Bar */}
-          <section className="ui-card px-4 sm:px-5 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3 min-w-0">
+          <section className="ui-card px-4 sm:px-5 py-4 grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 sm:gap-y-0.5">
+            <div className="row-start-1 sm:row-span-2 self-center shrink-0">
               {account.profile_pic_url ? (
                 <Image
                   src={account.profile_pic_url}
@@ -473,50 +580,50 @@ export default function InstagramChannelClient({
                   width={36}
                   height={36}
                   unoptimized
-                  className="w-9 h-9 rounded-full object-cover shrink-0"
+                  className="w-9 h-9 rounded-full object-cover"
                 />
               ) : (
-                <HugeiconsIcon icon={InstagramIcon} size={20} className="text-[#6E6E73] shrink-0" />
+                <HugeiconsIcon icon={InstagramIcon} size={20} className="text-[#6E6E73]" />
               )}
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-[14px] font-semibold text-[#1D1D1F] truncate">
-                    @{account.username}
-                  </p>
-                  {tokenMeta && (
-                    <span className="inline-flex items-center gap-1 text-[12px] text-[#6E6E73]">
-                      <span>· {tokenMeta.label}</span>
-                      {tokenMeta.tip && (
-                        <InfoTip text={tokenMeta.tip} ariaLabel="Connection status info" align="left" />
-                      )}
-                    </span>
+            </div>
+
+            <div className="col-start-2 row-start-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <p className="text-[14px] font-semibold text-[#1D1D1F] truncate">
+                @{account.username}
+              </p>
+              {tokenMeta && (
+                <span className="inline-flex items-center gap-1 text-[12px] text-[#6E6E73] whitespace-nowrap">
+                  <span>· {tokenMeta.label}</span>
+                  {tokenMeta.tip && (
+                    <InfoTip text={tokenMeta.tip} ariaLabel="Connection status info" align="left" />
                   )}
-                </div>
-                <p className="text-[12px] text-[#6E6E73] truncate">
-                  Keep Allow Access to Messages turned on inside Instagram.
-                </p>
-              </div>
+                </span>
+              )}
             </div>
 
             <button
               type="button"
               disabled={disconnecting}
               onClick={handleDisconnect}
-              className="ui-btn-danger self-start sm:self-auto shrink-0"
+              className="ui-btn-danger col-start-3 row-start-1 sm:row-span-2 self-center shrink-0 whitespace-nowrap"
             >
               {disconnecting && <HugeiconsIcon icon={Loading03Icon} size={14} className="animate-spin" />}
               <span>{disconnecting ? 'Disconnecting…' : 'Disconnect'}</span>
             </button>
+
+            <p className="col-span-3 sm:col-span-1 sm:col-start-2 sm:row-start-2 text-[12px] text-[#6E6E73] leading-relaxed">
+              Keep Allow Access to Messages turned on inside Instagram
+            </p>
           </section>
 
           {/* Reel Automations */}
-          <section className="space-y-2.5">
+          <section className="space-y-3">
             <div>
-              <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+              <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
                 Reel Automations
               </h2>
-              <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
-                Active comment replies, Cashfree links sent, and sales for each Reel.
+              <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
+                Active comment replies, Cashfree links sent, and sales for each Reel
               </p>
             </div>
 
@@ -525,8 +632,8 @@ export default function InstagramChannelClient({
                 <p className="text-[13.5px] font-medium text-[#1D1D1F]">
                   No automations yet
                 </p>
-                <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
-                  Click New Automation to pick a Reel and link a product.
+                <p className="text-[12.5px] text-[#6E6E73] mt-1">
+                  Click New Automation to pick a Reel and link a product
                 </p>
               </div>
             ) : (
@@ -539,7 +646,7 @@ export default function InstagramChannelClient({
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="w-11 h-14 rounded-[7px] bg-[#F5F5F7] overflow-hidden shrink-0 flex items-center justify-center">
+                      <div className="w-11 h-14 rounded-[10px] bg-[#ECECF1] overflow-hidden shrink-0 flex items-center justify-center">
                         {item.media_thumbnail_url ? (
                           <Image
                             src={item.media_thumbnail_url}
@@ -590,63 +697,72 @@ export default function InstagramChannelClient({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-4 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#E5E5EA]">
-                      <div className="flex items-center gap-4 text-[12.5px] tabular-nums">
-                        <div>
-                          <span className="text-[#86868B] text-[11px] block">Comments</span>
+                    <div className="flex flex-col gap-3 w-full pt-3 border-t border-[#F2F2F7] sm:w-auto sm:flex-row sm:items-center sm:justify-end sm:gap-4 sm:pt-0 sm:border-t-0">
+                      <div className="grid grid-cols-4 gap-2 w-full sm:w-auto sm:flex sm:items-center sm:gap-4 text-[12.5px] tabular-nums">
+                        <div className="min-w-0">
+                          <span className="text-[#86868B] text-[11px] block truncate">Comments</span>
                           <span className="font-medium text-[#1D1D1F]">{item.trigger_count}</span>
                         </div>
-                        <div>
-                          <span className="text-[#86868B] text-[11px] block">Links sent</span>
+                        <div className="min-w-0">
+                          <span className="text-[#86868B] text-[11px] block truncate">Links sent</span>
                           <span className="font-medium text-[#1D1D1F]">{item.links_sent_count}</span>
                         </div>
-                        <div>
-                          <span className="text-[#86868B] text-[11px] block">Orders</span>
+                        <div className="min-w-0">
+                          <span className="text-[#86868B] text-[11px] block truncate">Orders</span>
                           <span className="font-medium text-[#1D1D1F]">{item.paid_conversions_count}</span>
                         </div>
-                        <div>
-                          <span className="text-[#86868B] text-[11px] block">Earned</span>
-                          <span className="font-medium text-[#1D1D1F]">
+                        <div className="min-w-0">
+                          <span className="text-[#86868B] text-[11px] block truncate">Earned</span>
+                          <span className="font-medium text-[#1D1D1F] block truncate">
                             ₹{Number(item.revenue ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={item.is_active}
-                          aria-label={`Toggle automation for ${item.product_title}`}
-                          onClick={() => handleToggleAutomation(item)}
-                          className={`relative inline-flex h-5 w-9 items-center rounded-full border-0 transition-colors cursor-pointer mr-1 ${
-                            item.is_active ? 'bg-[#0071E3]' : 'bg-[#D2D2D7]'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                              item.is_active ? 'translate-x-[18px]' : 'translate-x-[2px]'
+                      <div className="flex items-center justify-between w-full pt-3 border-t border-[#F2F2F7] sm:w-auto sm:pt-0 sm:border-t-0 sm:gap-1.5">
+                        <div className="flex items-center gap-2 sm:mr-1">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={item.is_active}
+                            aria-label={`Toggle automation for ${item.product_title}`}
+                            onClick={() => handleToggleAutomation(item)}
+                            className={`relative inline-flex h-5 w-9 items-center rounded-full border-0 transition-colors cursor-pointer shrink-0 ${
+                              item.is_active ? 'bg-[#0071E3]' : 'bg-[#D2D2D7]'
                             }`}
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditAutomation(item)}
-                          title="Edit automation"
-                          aria-label={`Edit automation for ${item.product_title}`}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] border-0 transition-colors cursor-pointer"
-                        >
-                          <HugeiconsIcon icon={PencilEdit02Icon} size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(item)}
-                          title="Delete automation"
-                          aria-label="Delete automation"
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#D70015] border-0 transition-colors cursor-pointer"
-                        >
-                          <HugeiconsIcon icon={Delete02Icon} size={14} />
-                        </button>
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                                item.is_active ? 'translate-x-[18px]' : 'translate-x-[2px]'
+                              }`}
+                            />
+                          </button>
+                          <span className="text-[12px] font-medium text-[#515154] sm:hidden">
+                            {item.is_active ? 'Active · On' : 'Paused'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditAutomation(item)}
+                            title="Edit automation"
+                            aria-label={`Edit automation for ${item.product_title}`}
+                            className="inline-flex h-7 px-2.5 gap-1.5 sm:px-0 sm:w-7 items-center justify-center rounded-[8px] bg-[#F2F2F7] sm:bg-transparent text-[12px] font-medium text-[#1D1D1F] sm:text-[#6E6E73] hover:bg-[#E5E5EA] sm:hover:bg-[#F2F2F7] sm:hover:text-[#1D1D1F] border-0 transition-colors cursor-pointer"
+                          >
+                            <HugeiconsIcon icon={PencilEdit02Icon} size={14} />
+                            <span className="sm:hidden">Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            title="Delete automation"
+                            aria-label="Delete automation"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#F2F2F7] sm:bg-transparent text-[#6E6E73] hover:bg-[#E5E5EA] sm:hover:bg-[#F2F2F7] hover:text-[#D70015] border-0 transition-colors cursor-pointer"
+                          >
+                            <HugeiconsIcon icon={Delete02Icon} size={14} />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -663,7 +779,7 @@ export default function InstagramChannelClient({
         onClose={() => setActiveModal('none')}
         modalId="ig-reel-picker"
         title="Step 1 · Select a Reel"
-        subtitle="Choose which Reel should reply to comments."
+        subtitle="Choose which Reel should reply to comments"
         size="lg"
       >
         {reelsLoading ? (
@@ -723,7 +839,7 @@ export default function InstagramChannelClient({
         }}
         modalId="ig-automation-builder"
         title={editingId ? 'Edit Automation' : 'New Automation'}
-        subtitle="Set the comment trigger, linked product, and welcome DM."
+        subtitle="Set the comment trigger, linked product, and welcome DM"
         size="lg"
         footer={
           <>

@@ -552,7 +552,7 @@ export default function ProductForm({
   const imagesReady = images.length > 0
 
   return (
-    <div className="max-w-[1080px] space-y-5 pb-20 lg:pb-6 w-full min-w-0">
+    <div className="max-w-[1080px] space-y-6 pb-20 lg:pb-6 w-full min-w-0">
       {/* Top Header Bar */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1 min-w-0">
@@ -563,11 +563,11 @@ export default function ProductForm({
             <HugeiconsIcon icon={ArrowLeft01Icon} size={14} strokeWidth={2} />
             <span>Products</span>
           </Link>
-          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight truncate">
             {mode === 'create' ? 'Add Product' : 'Edit Product'}
           </h1>
-          <p className="text-[13px] text-[#6E6E73]">
-            Set up your product details, pricing, and files.
+          <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
+            Set up your product details, pricing, and files
           </p>
         </div>
 
@@ -1033,11 +1033,11 @@ export default function ProductForm({
           <section className="ui-card p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
                   Extra Details <span className="text-[#86868B] font-normal">(Optional)</span>
                 </h2>
-                <p className="text-[12px] text-[#6E6E73] mt-0.5">
-                  Add helpful specs like Format, Pages, or File Size.
+                <p className="hidden sm:block text-[12px] text-[#6E6E73] mt-1 leading-snug">
+                  Add helpful specs like Format, Pages, or File Size
                 </p>
               </div>
               {properties.length < MAX_PROPERTIES && (

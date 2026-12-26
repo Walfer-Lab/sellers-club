@@ -72,23 +72,23 @@ export default function PaymentsClient({
     <div className="space-y-6 w-full min-w-0">
       {/* 1. Header */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+        <div className="min-w-0">
+          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight truncate">
             Payouts
           </h1>
-          <p className="text-[13px] text-[#6E6E73] mt-0.5">
-            Withdraw your earnings directly to your bank account.
+          <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
+            Withdraw your earnings directly to your bank account
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             disabled={Boolean(withdrawDisabledReason)}
             onClick={() => setShowWithdrawAmount(true)}
-            className="ui-btn-primary"
+            className="ui-btn-primary flex-1 justify-center sm:flex-none whitespace-nowrap"
           >
-            <HugeiconsIcon icon={ArrowUpRight01Icon} size={14} strokeWidth={2} />
+            <HugeiconsIcon icon={ArrowUpRight01Icon} size={14} strokeWidth={2} className="shrink-0" />
             <span>Withdraw Funds</span>
           </button>
           {withdrawDisabledReason && (
@@ -138,7 +138,7 @@ export default function PaymentsClient({
       </section>
 
       {/* 3. Bank Account Card (one clean card, zero extra gray bars) */}
-      <section className="space-y-2.5">
+      <section className="space-y-3">
         <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
           Bank Account
         </h2>
@@ -154,11 +154,11 @@ export default function PaymentsClient({
                   className="text-[#6E6E73] shrink-0 mt-0.5"
                 />
                 <div className="min-w-0">
-                  <p className="text-[14px] font-semibold text-[#1D1D1F]">
+                  <p className="text-[14px] font-semibold text-[#1D1D1F] truncate">
                     Add your bank account
                   </p>
                   <p className="text-[13px] text-[#6E6E73] mt-0.5">
-                    Earnings are sent straight to your bank in 2–3 business days.
+                    Earnings are sent straight to your bank in 2–3 business days
                   </p>
                 </div>
               </div>
@@ -166,14 +166,14 @@ export default function PaymentsClient({
               <button
                 type="button"
                 onClick={() => setShowAddPaymentMethod(true)}
-                className="ui-btn-primary self-start sm:self-auto shrink-0"
+                className="ui-btn-primary w-full justify-center sm:w-auto shrink-0 whitespace-nowrap"
               >
-                <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} />
+                <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} className="shrink-0" />
                 <span>Add Bank Account</span>
               </button>
             </div>
           ) : (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start sm:items-center justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
                 <HugeiconsIcon
                   icon={BankIcon}
@@ -200,7 +200,7 @@ export default function PaymentsClient({
               <button
                 type="button"
                 onClick={() => setShowAddPaymentMethod(true)}
-                className="text-[13px] font-medium text-[#0071E3] hover:underline self-start sm:self-auto shrink-0 border-0 bg-transparent p-0 cursor-pointer"
+                className="text-[13px] font-medium text-[#0071E3] hover:underline shrink-0 border-0 bg-transparent p-0 cursor-pointer"
               >
                 Edit
               </button>
@@ -210,7 +210,7 @@ export default function PaymentsClient({
       </section>
 
       {/* 4. Past Transfers */}
-      <section className="space-y-2.5">
+      <section className="space-y-3">
         <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
           Past Transfers
         </h2>

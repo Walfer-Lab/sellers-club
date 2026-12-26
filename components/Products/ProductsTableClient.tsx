@@ -170,14 +170,14 @@ export default function ProductsTableClient({
   }
 
   return (
-    <div className="space-y-5 w-full min-w-0">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+    <div className="space-y-6 w-full min-w-0">
+      <header className="flex items-start justify-between gap-3 sm:items-center">
+        <div className="min-w-0">
+          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight truncate">
             Products
           </h1>
-          <p className="text-[13px] text-[#6E6E73] mt-0.5">
-            Add products, update prices, and share your buying links.
+          <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
+            Add products, update prices, and share your buying links
           </p>
         </div>
 
@@ -189,16 +189,16 @@ export default function ProductsTableClient({
               location: 'seller_products_header',
             })
           }
-          className="ui-btn-primary self-start sm:self-auto"
+          className="ui-btn-primary shrink-0 whitespace-nowrap"
         >
-          <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} />
+          <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} className="shrink-0" />
           <span>New Product</span>
         </Link>
       </header>
 
       {/* Status Tabs + Search & Sort */}
       <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-        <div className="inline-flex items-center p-0.5 rounded-[10px] bg-[#F2F2F7] self-start shrink-0">
+        <div className="grid grid-cols-3 w-full sm:w-fit sm:inline-flex items-center p-0.5 rounded-[10px] bg-[#F2F2F7] shrink-0">
           {TABS.map((tab) => (
             <button
               key={tab.key}
@@ -209,7 +209,7 @@ export default function ProductsTableClient({
                   page: null,
                 })
               }
-              className={`px-2.5 h-7 rounded-[8px] text-[12.5px] font-medium border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 cursor-pointer transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center px-2.5 h-7 rounded-[8px] text-[12.5px] font-medium border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 cursor-pointer transition-colors whitespace-nowrap ${
                 initialStatus === tab.key
                   ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
                   : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -304,7 +304,7 @@ export default function ProductsTableClient({
                           href={`/dashboard/products/edit/${product.id}`}
                           className="flex items-center gap-3 group min-w-0"
                         >
-                          <div className="w-9 h-9 rounded-[7px] bg-[#F5F5F7] overflow-hidden shrink-0 flex items-center justify-center">
+                          <div className="w-9 h-9 rounded-[10px] bg-[#F5F5F7] overflow-hidden shrink-0 flex items-center justify-center">
                             {thumb ? (
                               <Image
                                 src={thumb}
@@ -369,7 +369,7 @@ export default function ProductsTableClient({
                             onClick={() => handleCopyCheckoutLink(product.id)}
                             title="Copy buying link"
                             aria-label={`Copy buying link for ${product.title}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] border-0 transition-colors cursor-pointer"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] border-0 transition-colors cursor-pointer"
                           >
                             <HugeiconsIcon icon={Copy01Icon} size={14} strokeWidth={1.75} />
                           </button>
@@ -377,7 +377,7 @@ export default function ProductsTableClient({
                             href={`/dashboard/products/edit/${product.id}`}
                             title="Edit product"
                             aria-label={`Edit ${product.title}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] transition-colors"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] transition-colors"
                           >
                             <HugeiconsIcon icon={PencilEdit02Icon} size={14} strokeWidth={1.75} />
                           </Link>
@@ -387,7 +387,7 @@ export default function ProductsTableClient({
                             rel="noopener noreferrer"
                             title="Open store page"
                             aria-label={`Preview ${product.title}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] transition-colors"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] transition-colors"
                           >
                             <HugeiconsIcon icon={LinkSquare02Icon} size={14} strokeWidth={1.75} />
                           </a>
@@ -396,7 +396,7 @@ export default function ProductsTableClient({
                             onClick={() => setDeleteTarget(product)}
                             title="Delete product"
                             aria-label={`Delete ${product.title}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#D70015] border-0 transition-colors cursor-pointer"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#D70015] border-0 transition-colors cursor-pointer"
                           >
                             <HugeiconsIcon icon={Delete02Icon} size={14} strokeWidth={1.75} />
                           </button>

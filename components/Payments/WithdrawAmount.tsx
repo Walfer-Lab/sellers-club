@@ -88,7 +88,7 @@ export default function WithdrawAmount({
       }}
       modalId="withdraw-amount-modal"
       title="Request Withdrawal"
-      subtitle="Transfers are sent to your saved bank account."
+      subtitle="Transfers are sent to your saved bank account"
       size="md"
       footer={
         <>

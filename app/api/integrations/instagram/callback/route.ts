@@ -133,12 +133,21 @@ export async function GET(request: NextRequest) {
 
     // 5. Subscribe account to Instagram webhooks (non-fatal if Meta temporarily denies)
     step = 'subscribe_account_webhooks'
-    await subscribeAccountWebhooks(igProfile.igUserId, accessToken).catch((err) => {
-      console.error('[Instagram OAuth] Webhook subscription failed', {
+    try {
+      await subscribeAccountWebhooks(igProfile.igUserId, accessToken)
+      console.info('[Instagram OAuth]', {
+        event: 'ig_webhook_subscription_succeeded',
         igUserId: igProfile.igUserId,
+        subscribedFields: 'comments,messages,messaging_postbacks',
+      })
+    } catch (err) {
+      console.error('[Instagram OAuth]', {
+        event: 'ig_webhook_subscription_failed',
+        igUserId: igProfile.igUserId,
+        subscribedFields: 'comments,messages,messaging_postbacks',
         message: err instanceof Error ? err.message : 'Unknown error',
       })
-    })
+    }
 
     return redirectToChannel(origin, '?connected=true')
   } catch (err) {

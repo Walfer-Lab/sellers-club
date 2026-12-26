@@ -34,7 +34,15 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
     }
 
-    const [automationsRes, sessionsRes, salesRes] = await Promise.all([
+    const [igRes, automationsRes, sessionsRes, salesRes] = await Promise.all([
+      supabase
+        .from('ig_accounts')
+        .select('id, ig_user_id, username, profile_pic_url, token_expires_at, is_connected')
+        .eq('seller_id', user.id)
+        .eq('is_connected', true)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
       supabase
         .from('ig_automations')
         .select(
@@ -144,8 +152,20 @@ export async function GET() {
       }
     })
 
+    const account =
+      !igRes.error && igRes.data
+        ? {
+            id: String(igRes.data.id),
+            ig_user_id: String(igRes.data.ig_user_id),
+            username: String(igRes.data.username),
+            profile_pic_url: igRes.data.profile_pic_url ?? null,
+            token_expires_at: igRes.data.token_expires_at ?? null,
+            is_connected: Boolean(igRes.data.is_connected),
+          }
+        : null
+
     return NextResponse.json(
-      { automations },
+      { account, automations },
       { headers: { 'Cache-Control': 'no-store' } }
     )
   } catch {

@@ -196,7 +196,7 @@ export default function AddPaymentMethod({
       }}
       modalId="bank-payout-account-modal"
       title={initialAccount ? 'Edit Bank Details' : 'Add Bank Account'}
-      subtitle="Earnings are sent straight to this bank account in 2–3 business days."
+      subtitle="Earnings are sent straight to this bank account in 2–3 business days"
       size="lg"
       footer={
         <>

@@ -184,13 +184,13 @@ export default function OrdersClient({
       : null
 
   return (
-    <div className="space-y-5 w-full min-w-0">
-      <header>
-        <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+    <div className="space-y-6 w-full min-w-0">
+      <header className="min-w-0">
+        <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight truncate">
           Orders
         </h1>
-        <p className="text-[13px] text-[#6E6E73] mt-0.5">
-          See customer orders, where they came from, and payment receipts.
+        <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
+          See customer orders, where they came from, and payment receipts
         </p>
       </header>
 
@@ -259,7 +259,7 @@ export default function OrdersClient({
           />
         </div>
 
-        <div className="flex items-center gap-2 sm:ml-auto">
+        <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center sm:ml-auto">
           <Select<StatusFilter>
             ariaLabel="Filter by status"
             value={statusFilter}
@@ -267,7 +267,7 @@ export default function OrdersClient({
             options={STATUS_OPTIONS}
             size="sm"
             align="right"
-            className="flex-1 sm:flex-none sm:w-36"
+            className="w-full sm:w-36"
           />
 
           <Select<ChannelFilter>
@@ -277,7 +277,7 @@ export default function OrdersClient({
             options={CHANNEL_OPTIONS}
             size="sm"
             align="right"
-            className="flex-1 sm:flex-none sm:w-36"
+            className="w-full sm:w-36"
           />
         </div>
       </div>
@@ -440,7 +440,7 @@ export default function OrdersClient({
                 type="button"
                 onClick={() => setSelectedOrder(null)}
                 aria-label="Close order details"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] border-0 cursor-pointer shrink-0"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] border-0 cursor-pointer shrink-0"
               >
                 <HugeiconsIcon icon={Cancel01Icon} size={15} />
               </button>

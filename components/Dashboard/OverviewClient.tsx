@@ -199,24 +199,24 @@ export default function OverviewClient({
   const greetingName = sellerName.trim().split(' ')[0] || 'there'
 
   return (
-    <div className="space-y-5 w-full min-w-0">
+    <div className="space-y-6 w-full min-w-0">
       {/* 1. Header — stacks cleanly on mobile */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+          <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight truncate">
             Welcome back, {greetingName}
           </h1>
-          <p className="text-[13px] text-[#6E6E73] mt-0.5">
-            Your sales, orders, and payouts in one place.
+          <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
+            Your sales, orders, and payouts in one place
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-0.5 rounded-[10px] bg-[#F2F2F7] border-0">
+        <div className="flex flex-col gap-2.5 w-full sm:flex-row sm:items-center sm:w-auto sm:gap-2">
+          <div className="grid grid-cols-2 w-full sm:w-auto sm:inline-flex p-0.5 rounded-[10px] bg-[#F2F2F7] border-0">
             <button
               type="button"
               onClick={() => setRange('7d')}
-              className={`px-2.5 h-7 rounded-[8px] text-[12.5px] font-medium border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 cursor-pointer transition-colors ${
+              className={`px-2.5 h-7 rounded-[8px] text-[12.5px] font-medium border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 cursor-pointer transition-colors whitespace-nowrap ${
                 range === '7d'
                   ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
                   : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -227,7 +227,7 @@ export default function OverviewClient({
             <button
               type="button"
               onClick={() => setRange('30d')}
-              className={`px-2.5 h-7 rounded-[8px] text-[12.5px] font-medium border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 cursor-pointer transition-colors ${
+              className={`px-2.5 h-7 rounded-[8px] text-[12.5px] font-medium border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 cursor-pointer transition-colors whitespace-nowrap ${
                 range === '30d'
                   ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
                   : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -237,15 +237,24 @@ export default function OverviewClient({
             </button>
           </div>
 
-          <button type="button" onClick={handleCopyStoreLink} className="ui-btn-secondary">
-            <HugeiconsIcon icon={Copy01Icon} size={14} strokeWidth={1.8} className="text-[#6E6E73]" />
-            <span>Copy Store Link</span>
-          </button>
+          <div className="grid grid-cols-2 gap-2.5 w-full sm:flex sm:w-auto sm:items-center sm:gap-2">
+            <button
+              type="button"
+              onClick={handleCopyStoreLink}
+              className="ui-btn-secondary w-full justify-center sm:w-auto whitespace-nowrap"
+            >
+              <HugeiconsIcon icon={Copy01Icon} size={14} strokeWidth={1.8} className="text-[#6E6E73] shrink-0" />
+              <span>Copy Store Link</span>
+            </button>
 
-          <Link href="/dashboard/products/new" className="ui-btn-primary">
-            <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} />
-            <span>New Product</span>
-          </Link>
+            <Link
+              href="/dashboard/products/new"
+              className="ui-btn-primary w-full justify-center sm:w-auto whitespace-nowrap"
+            >
+              <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2.1} className="shrink-0" />
+              <span>New Product</span>
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -322,15 +331,15 @@ export default function OverviewClient({
       {/* 3. Main Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
         {/* Left Column */}
-        <div className="lg:col-span-8 space-y-4 lg:space-y-5 min-w-0">
+        <div className="lg:col-span-8 space-y-5 lg:space-y-6 min-w-0">
           {/* Sales Trend Chart */}
-          <section className="ui-card p-4 sm:p-5 space-y-3 min-w-0">
+          <section className="ui-card p-4 sm:p-5 space-y-4 min-w-0">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+                <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
                   Sales Over Time
                 </h2>
-                <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
+                <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
                   Your daily sales over the {range === '7d' ? 'last 7 days' : 'last 30 days'}
                 </p>
               </div>
@@ -381,14 +390,14 @@ export default function OverviewClient({
           </section>
 
           {/* Recent Orders */}
-          <section className="space-y-2.5 min-w-0">
+          <section className="space-y-3 min-w-0">
             <div className="flex items-end justify-between gap-2">
-              <div>
-                <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+              <div className="min-w-0">
+                <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
                   Recent Orders
                 </h2>
-                <p className="text-[12.5px] text-[#6E6E73]">
-                  Latest purchases from your store and Instagram.
+                <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
+                  Latest purchases from your store and Instagram
                 </p>
               </div>
               <Link
@@ -507,7 +516,7 @@ export default function OverviewClient({
         </div>
 
         {/* Right Column */}
-        <div className="lg:col-span-4 space-y-4 lg:space-y-5 min-w-0">
+        <div className="lg:col-span-4 space-y-5 lg:space-y-6 min-w-0">
           {/* Payouts Card — calm single status with InfoTip */}
           <section className="ui-card p-4 sm:p-5 space-y-3.5">
             <div className="flex items-start justify-between gap-2">
@@ -566,7 +575,7 @@ export default function OverviewClient({
           </section>
 
           {/* Top Products Card */}
-          <section className="ui-card p-4 sm:p-5 space-y-2.5">
+          <section className="ui-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
                 Top Products
@@ -593,7 +602,7 @@ export default function OverviewClient({
                       href={`/dashboard/products/edit/${p.id}`}
                       className="py-2.5 flex items-center gap-2.5 group"
                     >
-                      <div className="w-8 h-8 rounded-[7px] bg-[#F5F5F7] overflow-hidden shrink-0 flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-[9px] bg-[#F5F5F7] overflow-hidden shrink-0 flex items-center justify-center">
                         {hasThumb ? (
                           <Image
                             src={p.image_url!}

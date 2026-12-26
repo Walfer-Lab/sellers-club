@@ -31,24 +31,25 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Crisp Hairline Cards (zero glassmorphism) */
+@layer components {
+/* Crisp Hairline Cards (zero glassmorphism, concentric macOS rounding) */
 .ui-card {
   background: #FFFFFF;
   border: 1px solid #E5E5EA;
-  border-radius: 12px;
+  border-radius: 16px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
 }
 
 .ui-card-subtle {
   background: #F5F5F7;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .ui-popover {
   background: #FFFFFF;
   border: 1px solid #E5E5EA;
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
@@ -173,7 +174,7 @@ body {
   width: 100%;
   background: #FFFFFF;
   border: 1px solid #D2D2D7;
-  border-radius: 8px;
+  border-radius: 10px;
   color: #1D1D1F;
   font-family: var(--font-sans);
   font-size: 13px;
@@ -236,6 +237,7 @@ body {
 .ui-badge-neutral {
   background: #F2F2F7;
   color: #515154;
+}
 }
 
 /* Subtle clean transitions */

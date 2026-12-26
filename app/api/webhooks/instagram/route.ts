@@ -108,7 +108,15 @@ async function handleCommentEvent(params: {
   const admin = createAdminClient()
 
   // Ignore comments posted by the creator's own Instagram account
-  if (params.commenterIgsid === params.igUserId) return
+  if (params.commenterIgsid === params.igUserId) {
+    console.info('[IG Webhook]', {
+      event: 'ig_comment_outcome',
+      outcome: 'skipped_self_comment',
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+    })
+    return
+  }
 
   const { data: igAccount } = await admin
     .from('ig_accounts')
@@ -117,7 +125,16 @@ async function handleCommentEvent(params: {
     .eq('is_connected', true)
     .maybeSingle()
 
-  if (!igAccount) return
+  if (!igAccount) {
+    console.info('[IG Webhook]', {
+      event: 'ig_comment_outcome',
+      outcome: 'skipped_no_connected_account',
+      igUserId: params.igUserId,
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+    })
+    return
+  }
 
   let automations: Array<Record<string, unknown>> = []
   const autoRes = await admin
@@ -143,13 +160,32 @@ async function handleCommentEvent(params: {
     automations = (fallback.data ?? []) as Array<Record<string, unknown>>
   }
 
+  if (automations.length === 0) {
+    console.info('[IG Webhook]', {
+      event: 'ig_comment_outcome',
+      outcome: 'skipped_no_automation',
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+    })
+    return
+  }
+
   const matched = automations.find((auto) =>
     matchesAutomation(params.commentText, {
       trigger_mode: typeof auto.trigger_mode === 'string' ? auto.trigger_mode : 'keywords',
       trigger_keywords: auto.trigger_keywords,
     })
   )
-  if (!matched) return
+  if (!matched) {
+    console.info('[IG Webhook]', {
+      event: 'ig_comment_outcome',
+      outcome: 'skipped_keyword_mismatch',
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+      automationCount: automations.length,
+    })
+    return
+  }
 
   // Deduplicate strictly via unique comment_id constraint
   const { data: session, error: insertError } = await admin
@@ -168,7 +204,13 @@ async function handleCommentEvent(params: {
     .single()
 
   if (insertError || !session) {
-    // Duplicate comment_id (23505) or race condition — ignore safely
+    console.info('[IG Webhook]', {
+      event: 'ig_comment_outcome',
+      outcome: 'skipped_duplicate_comment',
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+      code: insertError?.code ?? null,
+    })
     return
   }
 
@@ -181,17 +223,39 @@ async function handleCommentEvent(params: {
 
   // Step 1: Send 1 Private Reply linked to the comment with the CTA button.
   // Tapping the button opens Meta's 24-hour messaging window for sending Cashfree link or download.
-  await sendPrivateCommentReply({
-    igUserId: igAccount.ig_user_id,
-    accessToken,
-    commentId: params.commentId,
-    welcomeMessage: String(matched.welcome_message ?? ''),
-    ctaButtonLabel:
-      typeof matched.cta_button_label === 'string' && matched.cta_button_label.trim()
-        ? matched.cta_button_label
-        : 'Get Link',
-    sessionId: String(session.id),
-  })
+  try {
+    await sendPrivateCommentReply({
+      igUserId: igAccount.ig_user_id,
+      accessToken,
+      commentId: params.commentId,
+      welcomeMessage: String(matched.welcome_message ?? ''),
+      ctaButtonLabel:
+        typeof matched.cta_button_label === 'string' && matched.cta_button_label.trim()
+          ? matched.cta_button_label
+          : 'Get Link',
+      sessionId: String(session.id),
+    })
+
+    console.info('[IG Webhook]', {
+      event: 'ig_comment_outcome',
+      outcome: 'matched_and_dm_sent',
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+      automationId: String(matched.id),
+      sessionId: String(session.id),
+    })
+  } catch (err) {
+    console.error('[IG Webhook]', {
+      event: 'ig_comment_outcome',
+      outcome: 'dm_send_failed',
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+      automationId: String(matched.id),
+      sessionId: String(session.id),
+      message: err instanceof Error ? err.message : 'Unknown error',
+    })
+    return
+  }
 
   const variants = Array.isArray(matched.public_reply_variants)
     ? matched.public_reply_variants.filter(
@@ -478,13 +542,26 @@ export async function GET(req: NextRequest) {
 
 // 2. Receive Real-Time Instagram Events (POST)
 export async function POST(req: NextRequest) {
+  const signature = req.headers.get('x-hub-signature-256')
   const rawBody = await req.text()
+
+  console.info('[IG Webhook]', {
+    event: 'ig_webhook_received',
+    hasSignature: Boolean(signature),
+    bodyLength: rawBody.length,
+  })
+
   if (rawBody.length > MAX_WEBHOOK_BYTES) {
     return NextResponse.json({ error: 'Payload too large' }, { status: 413 })
   }
 
-  const signature = req.headers.get('x-hub-signature-256')
   if (!verifyMetaSignature(rawBody, signature)) {
+    console.error('[IG Webhook]', {
+      event: 'ig_webhook_signature_failed',
+      hasSignature: Boolean(signature),
+      hasSecret: Boolean(process.env.META_APP_SECRET?.trim()),
+      bodyLength: rawBody.length,
+    })
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 

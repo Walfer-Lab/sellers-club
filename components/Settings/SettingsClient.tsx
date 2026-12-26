@@ -8,10 +8,10 @@ import {
   BankIcon,
   CheckmarkCircle02Icon,
   Copy01Icon,
-  HeadphonesIcon,
+  Contact01Icon,
   Loading03Icon,
   Logout01Icon,
-  Shield01Icon,
+  SecurityIcon,
   Store01Icon,
 } from '@hugeicons/core-free-icons'
 import { createClient } from '@/utils/SupabaseClient'
@@ -31,9 +31,9 @@ type SettingsTab = 'profile' | 'contact' | 'payouts' | 'security'
 
 const TABS: Array<{ key: SettingsTab; label: string; icon: typeof Store01Icon }> = [
   { key: 'profile', label: 'Store Profile', icon: Store01Icon },
-  { key: 'contact', label: 'Contact', icon: HeadphonesIcon },
+  { key: 'contact', label: 'Contact', icon: Contact01Icon },
   { key: 'payouts', label: 'Bank Details', icon: BankIcon },
-  { key: 'security', label: 'Account', icon: Shield01Icon },
+  { key: 'security', label: 'Account', icon: SecurityIcon },
 ]
 
 function sanitizeHandle(raw: string) {
@@ -237,13 +237,13 @@ export default function SettingsClient({
           : 'Not added'
 
   return (
-    <div className="space-y-5 w-full min-w-0">
-      <header>
-        <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight">
+    <div className="space-y-6 w-full min-w-0">
+      <header className="min-w-0">
+        <h1 className="text-[20px] font-semibold tracking-[-0.025em] text-[#1D1D1F] leading-tight truncate">
           Settings
         </h1>
-        <p className="text-[13px] text-[#6E6E73] mt-0.5">
-          Update your store profile, contact number, and account settings.
+        <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
+          Update your store profile, contact number, and account settings
         </p>
       </header>
 
@@ -281,11 +281,11 @@ export default function SettingsClient({
       {tab === 'profile' && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5">
           <div className="lg:col-span-4 space-y-1">
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
               Store Profile
             </h2>
-            <p className="text-[12.5px] text-[#6E6E73] leading-relaxed">
-              Your store name, web link, and a short intro.
+            <p className="hidden sm:block text-[12.5px] text-[#6E6E73] leading-relaxed">
+              Your store name, web link, and a short intro
             </p>
           </div>
           <form onSubmit={handleSaveProfile} className="lg:col-span-8 ui-card overflow-hidden">
@@ -352,7 +352,7 @@ export default function SettingsClient({
                   <button
                     type="button"
                     onClick={handleCopyStoreUrl}
-                    className="ui-btn-secondary h-9 self-start sm:self-auto shrink-0"
+                    className="ui-btn-secondary h-9 w-full justify-center sm:w-auto shrink-0"
                   >
                     <HugeiconsIcon icon={Copy01Icon} size={13} className="text-[#6E6E73]" />
                     <span>Copy</span>
@@ -403,11 +403,11 @@ export default function SettingsClient({
       {tab === 'contact' && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5">
           <div className="lg:col-span-4 space-y-1">
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
               Contact
             </h2>
-            <p className="text-[12.5px] text-[#6E6E73] leading-relaxed">
-              Phone number we can use for payout questions or buyer support.
+            <p className="hidden sm:block text-[12.5px] text-[#6E6E73] leading-relaxed">
+              Phone number we can use for payout questions or buyer support
             </p>
           </div>
           <form onSubmit={handleSaveContact} className="lg:col-span-8 ui-card overflow-hidden">
@@ -454,11 +454,11 @@ export default function SettingsClient({
       {tab === 'payouts' && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5">
           <div className="lg:col-span-4 space-y-1">
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
               Bank Details
             </h2>
-            <p className="text-[12.5px] text-[#6E6E73] leading-relaxed">
-              Where we send your earnings.
+            <p className="hidden sm:block text-[12.5px] text-[#6E6E73] leading-relaxed">
+              Where we send your earnings
             </p>
           </div>
           <div className="lg:col-span-8 ui-card p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -477,7 +477,7 @@ export default function SettingsClient({
                   : 'Add your bank details so we can transfer your earnings.'}
               </p>
             </div>
-            <Link href="/dashboard/payouts" className="ui-btn-secondary self-start sm:self-auto shrink-0">
+            <Link href="/dashboard/payouts" className="ui-btn-secondary w-full justify-center sm:w-auto shrink-0">
               <HugeiconsIcon icon={BankIcon} size={14} className="text-[#6E6E73]" />
               <span>Manage Payouts</span>
             </Link>
@@ -489,11 +489,11 @@ export default function SettingsClient({
       {tab === 'security' && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5">
           <div className="lg:col-span-4 space-y-1">
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
+            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
               Account
             </h2>
-            <p className="text-[12.5px] text-[#6E6E73] leading-relaxed">
-              You sign in securely with Google or a one-time email code.
+            <p className="hidden sm:block text-[12.5px] text-[#6E6E73] leading-relaxed">
+              You sign in securely with Google or a one-time email code
             </p>
           </div>
           <div className="lg:col-span-8 ui-card p-4 sm:p-5 space-y-4">
@@ -512,7 +512,7 @@ export default function SettingsClient({
                 type="button"
                 onClick={handleSignOut}
                 disabled={signingOut}
-                className="ui-btn-danger self-start sm:self-auto shrink-0"
+                className="ui-btn-danger w-full justify-center sm:w-auto shrink-0"
               >
                 <HugeiconsIcon
                   icon={signingOut ? Loading03Icon : Logout01Icon}

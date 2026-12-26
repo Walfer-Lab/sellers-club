@@ -29,6 +29,23 @@ const NAV_LINKS = [
   { label: "Channels", href: "/dashboard/channels/instagram", icon: InstagramIcon, exact: false },
 ];
 
+function UserAvatarIcon({ className = "w-7 h-7" }) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="16" cy="16" r="16" fill="#9CA3AF" />
+      <circle cx="16" cy="12.2" r="5.2" fill="#FFFFFF" />
+      <path
+        d="M6.4 26.2c2.1-4.1 5.6-6.2 9.6-6.2s7.5 2.1 9.6 6.2a12.8 12.8 0 0 1-19.2 0Z"
+        fill="#FFFFFF"
+      />
+    </svg>
+  );
+}
+
 export default function Navbar({
   sellerName = "Seller",
   sellerEmail = "",
@@ -40,7 +57,6 @@ export default function Navbar({
   const mobileMenuRef = useRef(null);
 
   const displayName = sellerName?.trim() || "Seller";
-  const initial = displayName.charAt(0).toUpperCase() || "S";
 
   const isActive = (link) => {
     if (link.href === "/dashboard/payouts") {
@@ -94,13 +110,13 @@ export default function Navbar({
   const renderMenuItems = () => (
     <div
       role="menu"
-      className="ui-popover p-1.5 rounded-[10px] shadow-lg border border-[#E5E5EA] flex flex-col gap-0.5 text-[13px]"
+      className="ui-popover p-1.5 flex flex-col gap-0.5 text-[13px]"
     >
       <Link
         href="/dashboard/settings"
         role="menuitem"
         onClick={() => setAccountOpen(false)}
-        className="flex items-center gap-2 h-8 px-2.5 rounded-md text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors font-medium"
+        className="flex items-center gap-2 h-8 px-2.5 rounded-[8px] text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors font-medium"
       >
         <HugeiconsIcon icon={Settings02Icon} size={14} strokeWidth={1.75} className="text-[#6E6E73]" />
         <span>Settings</span>
@@ -112,7 +128,7 @@ export default function Navbar({
         rel="noopener noreferrer"
         role="menuitem"
         onClick={() => setAccountOpen(false)}
-        className="flex items-center gap-2 h-8 px-2.5 rounded-md text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors font-medium"
+        className="flex items-center gap-2 h-8 px-2.5 rounded-[8px] text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors font-medium"
       >
         <HugeiconsIcon icon={Store01Icon} size={14} strokeWidth={1.75} className="text-[#6E6E73]" />
         <span>View Storefront</span>
@@ -125,7 +141,7 @@ export default function Navbar({
         role="menuitem"
         disabled={signingOut}
         onClick={handleSignOut}
-        className="flex items-center gap-2 h-8 px-2.5 rounded-md text-[#D70015] hover:bg-[#FFF2F1] transition-colors font-medium text-left cursor-pointer disabled:opacity-50"
+        className="flex items-center gap-2 h-8 px-2.5 rounded-[8px] text-[#D70015] hover:bg-[#FFF2F1] transition-colors font-medium text-left cursor-pointer disabled:opacity-50"
       >
         <HugeiconsIcon
           icon={signingOut ? Loading03Icon : Logout01Icon}
@@ -143,20 +159,20 @@ export default function Navbar({
       {/* Desktop Left Sidebar (220px fixed, #F5F5F7, 1px right border #E5E5EA) */}
       <aside className="hidden md:flex flex-col justify-between w-[220px] shrink-0 h-dvh sticky top-0 bg-[#F5F5F7] border-r border-[#E5E5EA] px-2.5 py-4">
         <div className="flex flex-col gap-5">
-          {/* Exact MetricMart LOGO_MAIN.png */}
+          {/* Trimmed MetricMart wordmark (zero wasted vertical padding) */}
           <Link
             href="/dashboard"
             aria-label="MetricMart Sellers home"
-            className="px-2.5 flex items-center"
+            className="px-2.5 pt-0.5 flex items-center"
           >
             <Image
-              src="/LOGO_MAIN.png"
+              src="/LOGO_MAIN_TRIM.png"
               alt="MetricMart"
-              width={1001}
-              height={207}
+              width={921}
+              height={127}
               priority
               unoptimized
-              className="h-8 w-auto"
+              className="h-[22px] w-auto max-w-full object-contain"
             />
           </Link>
 
@@ -168,7 +184,7 @@ export default function Navbar({
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-2 px-2.5 h-8 rounded-[8px] text-[13px] font-medium transition-colors ${
+                  className={`flex items-center gap-2 px-2.5 h-8 rounded-[10px] text-[13px] font-medium transition-colors ${
                     active
                       ? "bg-[#EBF3FE] text-[#1D1D1F]"
                       : "text-[#515154] hover:bg-[#ECECF1] hover:text-[#1D1D1F]"
@@ -200,11 +216,9 @@ export default function Navbar({
             onClick={() => setAccountOpen((open) => !open)}
             aria-expanded={accountOpen}
             aria-haspopup="menu"
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-[7px] hover:bg-[#ECECF1] transition-colors text-left cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-[10px] hover:bg-[#ECECF1] transition-colors text-left cursor-pointer"
           >
-            <span className="w-7 h-7 rounded-full bg-[#1D1D1F] text-white text-[12px] font-medium flex items-center justify-center shrink-0">
-              {initial}
-            </span>
+            <UserAvatarIcon className="w-7 h-7 shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="block text-[12.5px] font-medium text-[#1D1D1F] truncate leading-tight">
                 {displayName}
@@ -232,13 +246,13 @@ export default function Navbar({
           className="inline-flex items-center"
         >
           <Image
-            src="/LOGO_MAIN.png"
+            src="/LOGO_MAIN_TRIM.png"
             alt="MetricMart"
-            width={1001}
-            height={207}
+            width={921}
+            height={127}
             priority
             unoptimized
-            className="h-7 w-auto"
+            className="h-[20px] w-auto object-contain"
           />
         </Link>
 
@@ -249,13 +263,21 @@ export default function Navbar({
             aria-label="Open account menu"
             aria-expanded={accountOpen}
             aria-haspopup="menu"
-            className="w-8 h-8 rounded-full bg-[#1D1D1F] text-white text-[12px] font-medium flex items-center justify-center border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 cursor-pointer"
+            className="h-9 pl-1 pr-2 rounded-full bg-[#F2F2F7] hover:bg-[#E5E5EA] flex items-center gap-1 border-0 outline-none focus-visible:outline-2 focus-visible:outline-[#0071E3] focus-visible:outline-offset-1 cursor-pointer transition-colors"
           >
-            {initial}
+            <UserAvatarIcon className="w-7 h-7 shrink-0" />
+            <HugeiconsIcon
+              icon={ChevronDownIcon}
+              size={13}
+              strokeWidth={2.2}
+              className={`text-[#6E6E73] shrink-0 transition-transform ${
+                accountOpen ? "rotate-180 text-[#1D1D1F]" : ""
+              }`}
+            />
           </button>
 
           {accountOpen && (
-            <div className="absolute right-0 top-10 w-52 z-50 ui-animate-dropdown origin-top-right">
+            <div className="absolute right-0 top-11 w-52 z-50 ui-animate-dropdown origin-top-right">
               {renderMenuItems()}
             </div>
           )}
