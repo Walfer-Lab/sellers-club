@@ -5,10 +5,12 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
+  ArrowRight01Icon,
   BankIcon,
   CheckmarkCircle02Icon,
   Copy01Icon,
   Contact01Icon,
+  File02Icon,
   Loading03Icon,
   Logout01Icon,
   SecurityIcon,
@@ -18,6 +20,7 @@ import { createClient } from '@/utils/SupabaseClient'
 import InfoTip from '@/components/UI/InfoTip'
 import { useToast } from '@/components/UI/MacUIProvider'
 import type { MaskedPayoutAccount } from '@/lib/payouts/bankSchema'
+import { getStorefrontBaseUrl, getStorefrontUrl, normalizeUsername, validateUsername } from '@/lib/seller/username'
 
 interface ProfileProps {
   full_name: string
@@ -27,13 +30,32 @@ interface ProfileProps {
   store_bio: string
 }
 
-type SettingsTab = 'profile' | 'contact' | 'payouts' | 'security'
+export type SettingsTab = 'profile' | 'contact' | 'payouts' | 'security' | 'legal'
 
 const TABS: Array<{ key: SettingsTab; label: string; icon: typeof Store01Icon }> = [
   { key: 'profile', label: 'Store Profile', icon: Store01Icon },
   { key: 'contact', label: 'Contact', icon: Contact01Icon },
   { key: 'payouts', label: 'Bank Details', icon: BankIcon },
   { key: 'security', label: 'Account', icon: SecurityIcon },
+  { key: 'legal', label: 'Legal', icon: File02Icon },
+]
+
+const LEGAL_LINKS: Array<{ title: string; subtitle: string; href: string }> = [
+  {
+    title: 'Terms of Service',
+    subtitle: 'Fees, payouts, holds, copyright complaints, and seller rules',
+    href: '/terms',
+  },
+  {
+    title: 'Privacy Policy',
+    subtitle: 'What we collect, encrypt, store, and retain',
+    href: '/privacy',
+  },
+  {
+    title: 'Data Use Policy',
+    subtitle: 'How operational, payment, and Instagram API data is used',
+    href: '/data-use',
+  },
 ]
 
 function sanitizeHandle(raw: string) {
@@ -45,16 +67,18 @@ function sanitizeHandle(raw: string) {
 }
 
 export default function SettingsClient({
+  initialTab = 'profile',
   initialProfile,
   payoutAccount,
 }: {
+  initialTab?: SettingsTab
   initialProfile: ProfileProps
   payoutAccount: MaskedPayoutAccount | null
 }) {
   const router = useRouter()
   const toast = useToast()
 
-  const [tab, setTab] = useState<SettingsTab>('profile')
+  const [tab, setTab] = useState<SettingsTab>(initialTab)
   const [savedProfile, setSavedProfile] = useState<ProfileProps>(initialProfile)
   const [displayName, setDisplayName] = useState(initialProfile.full_name)
   const [storeHandle, setStoreHandle] = useState(initialProfile.store_handle)
@@ -64,9 +88,11 @@ export default function SettingsClient({
   const [formError, setFormError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
 
-  const normalizedHandle = sanitizeHandle(storeHandle)
-  const previewHandle = normalizedHandle || sanitizeHandle(displayName) || 'yourstore'
-  const storefrontUrl = `https://metricmart.in/@${previewHandle}`
+  const normalizedHandle = normalizeUsername(storeHandle)
+  const previewHandle = normalizedHandle || normalizeUsername(savedProfile.store_handle) || ''
+  const storefrontBase = getStorefrontBaseUrl()
+  const storefrontHost = storefrontBase.replace(/^https?:\/\//i, '')
+  const storefrontUrl = getStorefrontUrl(previewHandle)
   const initials =
     displayName
       .trim()
@@ -92,83 +118,57 @@ export default function SettingsClient({
       return
     }
 
-    setFormError('')
-    setSaving(true)
-    const supabase = createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
-      setFormError('Please sign in again.')
-      setSaving(false)
+    const handleCheck = validateUsername(storeHandle)
+    if (!handleCheck.ok) {
+      setFormError(handleCheck.error)
       return
     }
 
-    const metadataChanged =
-      normalizedHandle !== savedProfile.store_handle ||
-      trimmedBio !== savedProfile.store_bio.trim()
+    setFormError('')
+    setSaving(true)
 
-    const { error: dbError } = await supabase
-      .from('sellers')
-      .update({
-        full_name: trimmedName,
-        store_handle: normalizedHandle || null,
-        bio: trimmedBio || null,
+    try {
+      const res = await fetch('/api/seller/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          full_name: trimmedName,
+          store_handle: handleCheck.value,
+          bio: trimmedBio,
+        }),
       })
-      .eq('id', user.id)
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string
+        full_name?: string
+        store_handle?: string
+        bio?: string
+      }
 
-    if (dbError) {
-      const isMissingCol =
-        dbError.code === '42703' ||
-        dbError.code === 'PGRST204' ||
-        /column .* (does not exist|schema cache)/i.test(dbError.message ?? '')
-
-      if (dbError.code === '23505') {
+      if (!res.ok) {
         setSaving(false)
-        setFormError('That store handle is already taken. Try another one.')
+        setFormError(payload.error || 'Unable to save store profile right now.')
         return
       }
 
-      if (!isMissingCol) {
-        setSaving(false)
-        setFormError('Could not save your store profile right now.')
-        toast.error('Could not save changes.')
-        return
-      }
+      const nextHandle = payload.store_handle ?? handleCheck.value
+      const nextBio = payload.bio ?? trimmedBio
+      const nextName = payload.full_name ?? trimmedName
 
-      // Safe fallback until supabase/migrations/20261226_final_sync.sql is run
-      const baseRes = await supabase
-        .from('sellers')
-        .update({ full_name: trimmedName })
-        .eq('id', user.id)
-      if (baseRes.error) {
-        setSaving(false)
-        setFormError('Could not save your store name right now.')
-        toast.error('Could not save changes.')
-        return
-      }
-      if (metadataChanged) {
-        await supabase.auth.updateUser({
-          data: {
-            store_handle: normalizedHandle,
-            store_bio: trimmedBio,
-          },
-        })
-      }
+      setSaving(false)
+      setStoreHandle(nextHandle)
+      setStoreBio(nextBio)
+      setSavedProfile((prev) => ({
+        ...prev,
+        full_name: nextName,
+        store_handle: nextHandle,
+        store_bio: nextBio,
+      }))
+      toast.success('Profile updated.')
+      router.refresh()
+    } catch {
+      setSaving(false)
+      setFormError('Network error while saving your profile. Please try again.')
     }
-
-    setSaving(false)
-    setStoreHandle(normalizedHandle)
-    setStoreBio(trimmedBio)
-    setSavedProfile((prev) => ({
-      ...prev,
-      full_name: trimmedName,
-      store_handle: normalizedHandle,
-      store_bio: trimmedBio,
-    }))
-    toast.success('Changes saved.')
-    router.refresh()
   }
 
   const handleSaveContact = async (e: React.FormEvent) => {
@@ -298,9 +298,14 @@ export default function SettingsClient({
                   <p className="text-[13.5px] font-semibold text-[#1D1D1F] truncate">
                     {displayName.trim() || 'Your Store Name'}
                   </p>
-                  <p className="text-[12px] text-[#6E6E73] truncate">
-                    metricmart.in/@{previewHandle}
-                  </p>
+                  <a
+                    href={storefrontUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[12px] font-medium text-[#0071E3] hover:underline truncate block"
+                  >
+                    {previewHandle ? `${storefrontHost}/@${previewHandle}` : storefrontHost}
+                  </a>
                 </div>
               </div>
 
@@ -324,18 +329,18 @@ export default function SettingsClient({
               <div className="space-y-1.5">
                 <div className="inline-flex items-center gap-1.5">
                   <label htmlFor="settings-handle" className="text-[12.5px] font-medium text-[#1D1D1F]">
-                    Store Web Link
+                    Storefront URL
                   </label>
                   <InfoTip
-                    text="Saved to your account for your upcoming creator store page on MetricMart."
-                    ariaLabel="About store web link"
+                    text="Unique lowercase username used for your public MetricMart storefront."
+                    ariaLabel="About storefront URL"
                     align="left"
                   />
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <div className="flex-1 flex items-center rounded-[8px] bg-white border border-[#D2D2D7] overflow-hidden transition-colors focus-within:border-[#0071E3]">
+                  <div className="flex-1 flex items-center rounded-[10px] bg-white border border-[#D2D2D7] overflow-hidden transition-colors focus-within:border-[#0071E3]">
                     <span className="h-9 pl-3 pr-0.5 inline-flex items-center text-[12.5px] text-[#6E6E73] shrink-0">
-                      metricmart.in/@
+                      {storefrontHost}/@
                     </span>
                     <input
                       id="settings-handle"
@@ -345,7 +350,7 @@ export default function SettingsClient({
                         setStoreHandle(sanitizeHandle(e.target.value))
                         if (formError) setFormError('')
                       }}
-                      placeholder="yourname"
+                      placeholder="username"
                       className="h-9 flex-1 min-w-0 pr-3 bg-transparent text-[13px] text-[#1D1D1F] placeholder:text-[#86868B] border-0 outline-none shadow-none"
                     />
                   </div>
@@ -355,7 +360,7 @@ export default function SettingsClient({
                     className="ui-btn-secondary h-9 w-full justify-center sm:w-auto shrink-0"
                   >
                     <HugeiconsIcon icon={Copy01Icon} size={13} className="text-[#6E6E73]" />
-                    <span>Copy</span>
+                    <span>Copy Link</span>
                   </button>
                 </div>
               </div>
@@ -363,7 +368,7 @@ export default function SettingsClient({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label htmlFor="settings-bio" className="text-[12.5px] font-medium text-[#1D1D1F]">
-                    Short Intro
+                    Store Bio
                   </label>
                   <span className="text-[11px] text-[#86868B] tabular-nums">
                     {storeBio.length}/160
@@ -522,6 +527,44 @@ export default function SettingsClient({
                 <span>{signingOut ? 'Signing out…' : 'Sign Out'}</span>
               </button>
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* Legal Tab */}
+      {tab === 'legal' && (
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5">
+          <div className="lg:col-span-4 space-y-1">
+            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
+              Legal &amp; Policies
+            </h2>
+            <p className="hidden sm:block text-[12.5px] text-[#6E6E73] leading-relaxed">
+              Effective 27 December 2026
+            </p>
+          </div>
+          <div className="lg:col-span-8 ui-card divide-y divide-[#E5E5EA] overflow-hidden">
+            {LEGAL_LINKS.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="px-4 sm:px-5 py-4 flex items-center justify-between gap-4 hover:bg-[#FAFAFC] transition-colors group"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-[13.5px] font-medium text-[#1D1D1F] group-hover:text-[#0071E3] truncate">
+                    {item.title}
+                  </p>
+                  <p className="text-[12.5px] text-[#6E6E73] leading-snug">
+                    {item.subtitle}
+                  </p>
+                </div>
+                <HugeiconsIcon
+                  icon={ArrowRight01Icon}
+                  size={15}
+                  strokeWidth={1.9}
+                  className="text-[#86868B] group-hover:text-[#0071E3] shrink-0"
+                />
+              </Link>
+            ))}
           </div>
         </section>
       )}

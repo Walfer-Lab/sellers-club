@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
@@ -106,39 +107,39 @@ export default function PaymentsClient({
         <div className="ui-card p-4 min-w-0">
           <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#6E6E73]">
             <HugeiconsIcon icon={Wallet01Icon} size={15} strokeWidth={1.75} className="shrink-0" />
-            <span>Ready to withdraw</span>
+            <span>Available Balance</span>
           </div>
           <p className="text-[24px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
             {formatInr(balance, 2)}
           </p>
-          <p className="text-[12.5px] text-[#86868B] mt-1">Available to transfer now</p>
+          <p className="text-[12.5px] text-[#86868B] mt-1">Eligible for payout</p>
         </div>
 
         <div className="ui-card p-4 min-w-0">
           <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#6E6E73]">
             <HugeiconsIcon icon={Clock01Icon} size={15} strokeWidth={1.75} className="shrink-0" />
-            <span>On the way</span>
+            <span>Pending Settlement</span>
           </div>
           <p className="text-[24px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
             {formatInr(pendingSettlement, 2)}
           </p>
-          <p className="text-[12.5px] text-[#86868B] mt-1">Arrives in 2–3 business days</p>
+          <p className="text-[12.5px] text-[#86868B] mt-1">Processed within 7 business days</p>
         </div>
 
         <div className="ui-card p-4 min-w-0">
           <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#6E6E73]">
             <HugeiconsIcon icon={ArrowUpRight01Icon} size={15} strokeWidth={1.75} className="shrink-0" />
-            <span>Total paid out</span>
+            <span>Total Disbursed</span>
           </div>
           <p className="text-[24px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
             {formatInr(initialTotalWithdrawn, 2)}
           </p>
-          <p className="text-[12.5px] text-[#86868B] mt-1">Sent to your bank so far</p>
+          <p className="text-[12.5px] text-[#86868B] mt-1">Transferred to your bank account</p>
         </div>
       </section>
 
       {/* 3. Bank Account Card (one clean card, zero extra gray bars) */}
-      <section className="space-y-3">
+      <section id="bank-account" className="space-y-3 scroll-mt-20">
         <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
           Bank Account
         </h2>
@@ -158,7 +159,7 @@ export default function PaymentsClient({
                     Add your bank account
                   </p>
                   <p className="text-[13px] text-[#6E6E73] mt-0.5">
-                    Earnings are sent straight to your bank in 2–3 business days
+                    Verified payouts are processed within 7 business days
                   </p>
                 </div>
               </div>
@@ -197,22 +198,21 @@ export default function PaymentsClient({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowAddPaymentMethod(true)}
-                className="text-[13px] font-medium text-[#0071E3] hover:underline shrink-0 border-0 bg-transparent p-0 cursor-pointer"
+              <Link
+                href="/dashboard/payouts/bank-account"
+                className="text-[13px] font-medium text-[#0071E3] hover:underline shrink-0"
               >
-                Edit
-              </button>
+                Manage Bank Account
+              </Link>
             </div>
           )}
         </div>
       </section>
 
-      {/* 4. Past Transfers */}
+      {/* 4. Payout History */}
       <section className="space-y-3">
         <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">
-          Past Transfers
+          Payout History
         </h2>
         <PaymentsReceipt initialPayments={payments} />
       </section>

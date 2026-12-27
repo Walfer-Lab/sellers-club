@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/utils/SupabaseServer'
 import { createAdminClient } from '@/utils/SupabaseAdmin'
@@ -43,6 +44,8 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       )
     }
+
+    revalidatePath('/dashboard', 'layout')
 
     return NextResponse.json(
       { ok: true },

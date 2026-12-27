@@ -158,13 +158,24 @@ export async function POST(req: Request) {
     }
 
     // Mark session paid immediately
-    await admin
+    const paidRes = await admin
       .from('ig_dm_sessions')
       .update({
         status: 'paid',
         order_id: providerOrderId,
+        paid_at: new Date().toISOString(),
       })
       .eq('id', session.id)
+
+    if (paidRes.error && isMissingColumnError(paidRes.error)) {
+      await admin
+        .from('ig_dm_sessions')
+        .update({
+          status: 'paid',
+          order_id: providerOrderId,
+        })
+        .eq('id', session.id)
+    }
 
     // Verify 24-hour Meta messaging window
     const windowOpen = new Date(session.window_expires_at).getTime() > Date.now()

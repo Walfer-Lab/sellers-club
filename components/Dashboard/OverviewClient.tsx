@@ -35,9 +35,11 @@ import {
   type RawProductSummary,
   type RawSaleRecord,
 } from '@/lib/dashboard/analyticsData'
+import { getStorefrontUrl } from '@/lib/seller/username'
 
 interface OverviewClientProps {
   sellerName: string
+  storeHandle: string
   sales: RawSaleRecord[]
   products: RawProductSummary[]
   totalViews: number
@@ -133,6 +135,7 @@ function MiniTooltip({
 
 export default function OverviewClient({
   sellerName,
+  storeHandle,
   sales,
   products,
   totalViews,
@@ -189,10 +192,10 @@ export default function OverviewClient({
 
   const handleCopyStoreLink = async () => {
     try {
-      await navigator.clipboard.writeText('https://metricmart.in')
-      toast.success('Store link copied.')
+      await navigator.clipboard.writeText(getStorefrontUrl(storeHandle))
+      toast.success('Storefront link copied.')
     } catch {
-      toast.error('Could not copy link.')
+      toast.error('Unable to copy link.')
     }
   }
 
@@ -207,7 +210,7 @@ export default function OverviewClient({
             Welcome back, {greetingName}
           </h1>
           <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
-            Your sales, orders, and payouts in one place
+            Monitor revenue, orders, and payouts across your storefront
           </p>
         </div>
 
@@ -263,7 +266,7 @@ export default function OverviewClient({
         <div className="ui-card p-4 min-w-0">
           <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#6E6E73]">
             <HugeiconsIcon icon={RupeeIcon} size={15} strokeWidth={1.75} className="shrink-0" />
-            <span className="truncate">Total Sales</span>
+            <span className="truncate">Gross Revenue</span>
           </div>
           <p className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
             {formatInr(stats.grossRevenue, 2)}
@@ -347,7 +350,7 @@ export default function OverviewClient({
                 href="/dashboard/analytics"
                 className="text-[12.5px] font-medium text-[#0071E3] hover:underline shrink-0"
               >
-                See analytics
+                View Analytics
               </Link>
             </div>
 
@@ -525,7 +528,7 @@ export default function OverviewClient({
                   Payouts
                 </h2>
                 <p className="text-[12px] text-[#6E6E73] mt-0.5">
-                  Sent to your bank in 2–3 business days
+                  Processed within 7 business days after eligibility
                 </p>
               </div>
               {bankAccount && bankAccount.verification_status !== 'verified' && (
@@ -543,7 +546,7 @@ export default function OverviewClient({
             </div>
 
             <div>
-              <p className="text-[11.5px] text-[#6E6E73]">Ready to withdraw</p>
+              <p className="text-[11.5px] text-[#6E6E73]">Available Balance</p>
               <p className="text-[22px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-0.5">
                 {formatInr(availableBalance, 2)}
               </p>
@@ -590,7 +593,7 @@ export default function OverviewClient({
 
             {topProducts.length === 0 ? (
               <p className="text-[12.5px] text-[#6E6E73] py-2">
-                No sales yet during this period.
+                No completed sales in this period
               </p>
             ) : (
               <div className="divide-y divide-[#E5E5EA]">

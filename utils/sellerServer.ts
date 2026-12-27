@@ -1,5 +1,6 @@
 import { cache } from 'react'
 import { createClient } from '@/utils/SupabaseServer'
+import { ensureSellerStoreHandle } from '@/lib/seller/usernameServer'
 
 export interface SellerProfile {
   id: string
@@ -58,6 +59,21 @@ export const getCachedSellerContext = cache(async () => {
     store_bio?: unknown
   }
 
+  let storeHandle =
+    typeof seller?.store_handle === 'string'
+      ? seller.store_handle.trim().toLowerCase()
+      : typeof meta.store_handle === 'string'
+        ? meta.store_handle.trim().toLowerCase()
+        : ''
+
+  // Auto-provision a unique 11-character storefront handle for any creator missing one
+  if (!storeHandle) {
+    const generated = await ensureSellerStoreHandle(user.id).catch(() => null)
+    if (generated) {
+      storeHandle = generated
+    }
+  }
+
   const profile: SellerProfile = {
     id: user.id,
     full_name: typeof seller?.full_name === 'string' ? seller.full_name.trim() : '',
@@ -66,12 +82,7 @@ export const getCachedSellerContext = cache(async () => {
       user.email ||
       '',
     phone_no: typeof seller?.phone_no === 'string' ? seller.phone_no.trim() : '',
-    store_handle:
-      typeof seller?.store_handle === 'string'
-        ? seller.store_handle.trim()
-        : typeof meta.store_handle === 'string'
-          ? meta.store_handle.trim()
-          : '',
+    store_handle: storeHandle,
     bio:
       typeof seller?.bio === 'string'
         ? seller.bio.trim()

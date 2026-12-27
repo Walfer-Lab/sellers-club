@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/utils/SupabaseServer'
 import { createAdminClient } from '@/utils/SupabaseAdmin'
@@ -149,6 +150,7 @@ export async function GET(request: NextRequest) {
       })
     }
 
+    revalidatePath('/dashboard', 'layout')
     return redirectToChannel(origin, '?connected=true')
   } catch (err) {
     if (err instanceof NoInstagramAccountError) {

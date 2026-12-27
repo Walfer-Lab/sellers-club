@@ -24,6 +24,7 @@ export default async function DashboardPage() {
   return (
     <OverviewClient
       sellerName={profile?.full_name || 'Seller'}
+      storeHandle={profile?.store_handle || ''}
       sales={dataset.sales}
       products={dataset.products}
       totalViews={dataset.totalViews}

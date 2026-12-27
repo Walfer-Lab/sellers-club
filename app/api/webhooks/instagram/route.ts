@@ -98,12 +98,42 @@ async function recordFreeOrder(params: {
   }
 }
 
+async function logCommentEvent(params: {
+  admin: ReturnType<typeof createAdminClient>
+  sellerId: string
+  igAccountId: string
+  automationId: string | null
+  mediaId: string
+  commentId: string
+  commenterIgsid: string
+  commenterUsername: string | null
+  commentText: string
+  outcome: 'triggered' | 'no_automation' | 'keyword_mismatch' | 'duplicate' | 'dm_failed'
+}) {
+  try {
+    await params.admin.from('ig_comment_events').insert({
+      seller_id: params.sellerId,
+      ig_account_id: params.igAccountId,
+      automation_id: params.automationId,
+      media_id: params.mediaId,
+      comment_id: params.commentId,
+      commenter_igsid: params.commenterIgsid,
+      commenter_username: params.commenterUsername,
+      comment_text: params.commentText.slice(0, 500),
+      outcome: params.outcome,
+    })
+  } catch {
+    // Non-fatal if migration hasn't been applied yet or comment_id already exists
+  }
+}
+
 async function handleCommentEvent(params: {
   igUserId: string
   commentId: string
   mediaId: string
   commentText: string
   commenterIgsid: string
+  commenterUsername: string | null
 }) {
   const admin = createAdminClient()
 
@@ -161,6 +191,18 @@ async function handleCommentEvent(params: {
   }
 
   if (automations.length === 0) {
+    await logCommentEvent({
+      admin,
+      sellerId: String(igAccount.seller_id),
+      igAccountId: String(igAccount.id),
+      automationId: null,
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+      commenterIgsid: params.commenterIgsid,
+      commenterUsername: params.commenterUsername,
+      commentText: params.commentText,
+      outcome: 'no_automation',
+    })
     console.info('[IG Webhook]', {
       event: 'ig_comment_outcome',
       outcome: 'skipped_no_automation',
@@ -177,6 +219,18 @@ async function handleCommentEvent(params: {
     })
   )
   if (!matched) {
+    await logCommentEvent({
+      admin,
+      sellerId: String(igAccount.seller_id),
+      igAccountId: String(igAccount.id),
+      automationId: null,
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+      commenterIgsid: params.commenterIgsid,
+      commenterUsername: params.commenterUsername,
+      commentText: params.commentText,
+      outcome: 'keyword_mismatch',
+    })
     console.info('[IG Webhook]', {
       event: 'ig_comment_outcome',
       outcome: 'skipped_keyword_mismatch',
@@ -188,22 +242,52 @@ async function handleCommentEvent(params: {
   }
 
   // Deduplicate strictly via unique comment_id constraint
-  const { data: session, error: insertError } = await admin
+  const baseSessionInsert = {
+    seller_id: igAccount.seller_id,
+    ig_account_id: igAccount.id,
+    automation_id: String(matched.id),
+    customer_igsid: params.commenterIgsid,
+    comment_id: params.commentId,
+    product_id: String(matched.product_id),
+    window_expires_at: new Date(Date.now() + WINDOW_MS).toISOString(),
+    status: 'welcome_sent',
+  }
+
+  let insertRes = await admin
     .from('ig_dm_sessions')
     .insert({
-      seller_id: igAccount.seller_id,
-      ig_account_id: igAccount.id,
-      automation_id: String(matched.id),
-      customer_igsid: params.commenterIgsid,
-      comment_id: params.commentId,
-      product_id: String(matched.product_id),
-      window_expires_at: new Date(Date.now() + WINDOW_MS).toISOString(),
-      status: 'welcome_sent',
+      ...baseSessionInsert,
+      customer_username: params.commenterUsername,
+      comment_text: params.commentText.slice(0, 500),
+      media_id: params.mediaId,
     })
     .select('id')
     .single()
 
+  if (insertRes.error && isMissingColumnError(insertRes.error)) {
+    insertRes = await admin
+      .from('ig_dm_sessions')
+      .insert(baseSessionInsert)
+      .select('id')
+      .single()
+  }
+
+  const session = insertRes.data
+  const insertError = insertRes.error
+
   if (insertError || !session) {
+    await logCommentEvent({
+      admin,
+      sellerId: String(igAccount.seller_id),
+      igAccountId: String(igAccount.id),
+      automationId: String(matched.id),
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+      commenterIgsid: params.commenterIgsid,
+      commenterUsername: params.commenterUsername,
+      commentText: params.commentText,
+      outcome: 'duplicate',
+    })
     console.info('[IG Webhook]', {
       event: 'ig_comment_outcome',
       outcome: 'skipped_duplicate_comment',
@@ -236,6 +320,19 @@ async function handleCommentEvent(params: {
       sessionId: String(session.id),
     })
 
+    await logCommentEvent({
+      admin,
+      sellerId: String(igAccount.seller_id),
+      igAccountId: String(igAccount.id),
+      automationId: String(matched.id),
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+      commenterIgsid: params.commenterIgsid,
+      commenterUsername: params.commenterUsername,
+      commentText: params.commentText,
+      outcome: 'triggered',
+    })
+
     console.info('[IG Webhook]', {
       event: 'ig_comment_outcome',
       outcome: 'matched_and_dm_sent',
@@ -245,6 +342,18 @@ async function handleCommentEvent(params: {
       sessionId: String(session.id),
     })
   } catch (err) {
+    await logCommentEvent({
+      admin,
+      sellerId: String(igAccount.seller_id),
+      igAccountId: String(igAccount.id),
+      automationId: String(matched.id),
+      mediaId: params.mediaId,
+      commentId: params.commentId,
+      commenterIgsid: params.commenterIgsid,
+      commenterUsername: params.commenterUsername,
+      commentText: params.commentText,
+      outcome: 'dm_failed',
+    })
     console.error('[IG Webhook]', {
       event: 'ig_comment_outcome',
       outcome: 'dm_send_failed',
@@ -393,6 +502,7 @@ async function handleMessagingInteraction(params: {
       },
     })
 
+    const nowIso = new Date().toISOString()
     const updateRes = await admin
       .from('ig_dm_sessions')
       .update({
@@ -400,6 +510,8 @@ async function handleMessagingInteraction(params: {
         window_expires_at: windowExpiresAt,
         signed_download_url: downloadUrl,
         order_id: freeOrderId,
+        cta_clicked_at: nowIso,
+        paid_at: nowIso,
         status: 'delivered',
       })
       .eq('id', session.id)
@@ -444,6 +556,7 @@ async function handleMessagingInteraction(params: {
       window_expires_at: windowExpiresAt,
       cashfree_link_id: cfLink.linkId,
       cashfree_link_url: cfLink.linkUrl,
+      cta_clicked_at: new Date().toISOString(),
       status: 'link_sent',
     })
     .eq('id', session.id)
@@ -488,6 +601,10 @@ async function processWebhookPayload(body: MetaWebhookBody) {
         mediaId: String(val.media.id),
         commentText: String(val.text),
         commenterIgsid: String(val.from.id),
+        commenterUsername:
+          typeof val.from.username === 'string' && val.from.username.trim()
+            ? val.from.username.trim().replace(/^@+/, '')
+            : null,
       }).catch(() => {
         // Isolate per-event failures
       })

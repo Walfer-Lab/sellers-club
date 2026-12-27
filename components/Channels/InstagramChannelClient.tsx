@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
+  Analytics01Icon,
   Cancel01Icon,
   CheckmarkCircle02Icon,
   Delete02Icon,
@@ -20,6 +22,7 @@ import {
   RefreshIcon,
 } from '@hugeicons/core-free-icons'
 import InfoTip from '@/components/UI/InfoTip'
+import GuideImageSlot from '@/components/UI/GuideImageSlot'
 import MacModal from '@/components/UI/MacModal'
 import Select from '@/components/UI/Select'
 import { useToast } from '@/components/UI/MacUIProvider'
@@ -397,6 +400,21 @@ export default function InstagramChannelClient({
 
         {account && (
           <div className="flex items-center gap-2 w-full sm:w-auto">
+            <Link
+              href="/dashboard/channels/instagram/analytics"
+              className="ui-btn-secondary w-8 px-0 justify-center sm:w-auto sm:px-3.5 shrink-0"
+              aria-label="Instagram Analytics"
+              title="Instagram Analytics"
+            >
+              <HugeiconsIcon
+                icon={Analytics01Icon}
+                size={14}
+                strokeWidth={1.85}
+                className="text-[#6E6E73]"
+              />
+              <span className="hidden sm:inline">Analytics</span>
+            </Link>
+
             <button
               type="button"
               disabled={refreshing}
@@ -438,110 +456,95 @@ export default function InstagramChannelClient({
 
       {/* Not Connected Card */}
       {!account ? (
-        <section className="ui-card p-4 sm:p-6 space-y-5">
-          {/* Banner with reserved image space */}
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-4 md:gap-6 items-center">
-            <div className="space-y-2.5 min-w-0">
-              <div className="flex items-center justify-between gap-3">
-                <div className="inline-flex items-center gap-2 min-w-0">
-                  <HugeiconsIcon
-                    icon={InstagramIcon}
-                    size={19}
-                    strokeWidth={1.75}
-                    className="text-[#1D1D1F] shrink-0"
-                  />
-                  <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#1D1D1F] truncate">
-                    Instagram Chat Sales
-                  </h2>
-                </div>
-
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#6E6E73] shrink-0">
-                  <span>Not connected</span>
-                  {initialError && (
-                    <InfoTip text={initialError} ariaLabel="Connection notice" align="right" />
-                  )}
-                </span>
+        <section className="ui-card p-5 sm:p-6 space-y-6">
+          <div className="space-y-2 min-w-0">
+            <div className="flex items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-2 min-w-0">
+                <HugeiconsIcon
+                  icon={InstagramIcon}
+                  size={19}
+                  strokeWidth={1.75}
+                  className="text-[#1D1D1F] shrink-0"
+                />
+                <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#1D1D1F] truncate">
+                  Instagram DM Automation
+                </h2>
               </div>
 
-              <p className="text-[13px] text-[#6E6E73] leading-relaxed max-w-xl">
-                Turn comments on your Reels into private Cashfree payment links and instant product delivery—completely optional
-              </p>
-            </div>
-
-            <div
-              aria-label="Instagram channel banner image placeholder"
-              className="aspect-[16/9] md:aspect-[16/10] w-full rounded-[12px] bg-[#E5E5EA] flex items-center justify-center px-3 text-center"
-            >
-              <span className="text-[11px] font-medium font-mono text-[#86868B]">
-                /public/ig-banner.png
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#6E6E73] shrink-0">
+                <span>Not connected</span>
+                {initialError && (
+                  <InfoTip text={initialError} ariaLabel="Connection notice" align="right" />
+                )}
               </span>
             </div>
+
+            <p className="text-[13px] text-[#6E6E73] leading-relaxed max-w-xl">
+              Optional sales channel for converting Reel comments into Cashfree checkout links and automated file delivery
+            </p>
           </div>
 
-          {/* 3 Steps with reserved gray image spaces & concentric corner rounding */}
+          {/* 3-Step Onboarding Guide with flush edge-to-edge image frames */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="rounded-[14px] bg-[#F5F5F7] p-3 flex flex-col gap-3">
-              <div
-                aria-label="Step 1 image placeholder"
-                className="aspect-[16/10] w-full rounded-[10px] bg-[#E5E5EA] flex items-center justify-center"
-              >
-                <span className="text-[11px] font-medium font-mono text-[#86868B]">
-                  /public/ig-step-1.png
-                </span>
-              </div>
-              <div className="px-1 pb-1 space-y-1">
+            <div className="rounded-[14px] bg-[#F5F5F7] border border-[#E5E5EA] overflow-hidden flex flex-col">
+              <GuideImageSlot
+                src="/images/guides/instagram-step-1.png"
+                alt="Step 1: Select a Reel and keyword trigger"
+                expectedPath="/images/guides/instagram-step-1.png"
+                dimensions="960 × 600 px"
+                flush
+              />
+              <div className="px-4 py-3.5 space-y-1">
                 <div className="flex items-center gap-1.5">
                   <HugeiconsIcon icon={Film01Icon} size={14} strokeWidth={1.75} className="text-[#6E6E73] shrink-0" />
                   <span className="text-[13px] font-semibold text-[#1D1D1F] truncate">
-                    1. Pick a Reel and trigger
+                    1. Select a Reel &amp; Trigger
                   </span>
                 </div>
                 <p className="text-[12px] text-[#6E6E73] leading-relaxed">
-                  Reply to specific words like &ldquo;link&rdquo; or reply to every comment automatically
+                  Match specific comment keywords or respond to every comment on a selected Reel
                 </p>
               </div>
             </div>
 
-            <div className="rounded-[14px] bg-[#F5F5F7] p-3 flex flex-col gap-3">
-              <div
-                aria-label="Step 2 image placeholder"
-                className="aspect-[16/10] w-full rounded-[10px] bg-[#E5E5EA] flex items-center justify-center"
-              >
-                <span className="text-[11px] font-medium font-mono text-[#86868B]">
-                  /public/ig-step-2.png
-                </span>
-              </div>
-              <div className="px-1 pb-1 space-y-1">
+            <div className="rounded-[14px] bg-[#F5F5F7] border border-[#E5E5EA] overflow-hidden flex flex-col">
+              <GuideImageSlot
+                src="/images/guides/instagram-step-2.png"
+                alt="Step 2: Send welcome DM with CTA button"
+                expectedPath="/images/guides/instagram-step-2.png"
+                dimensions="960 × 600 px"
+                flush
+              />
+              <div className="px-4 py-3.5 space-y-1">
                 <div className="flex items-center gap-1.5">
                   <HugeiconsIcon icon={Message01Icon} size={14} strokeWidth={1.75} className="text-[#6E6E73] shrink-0" />
                   <span className="text-[13px] font-semibold text-[#1D1D1F] truncate">
-                    2. Send a welcome message
+                    2. Send Welcome Message
                   </span>
                 </div>
                 <p className="text-[12px] text-[#6E6E73] leading-relaxed">
-                  When they tap the button in DMs, we automatically send them the Cashfree payment link
+                  When a commenter taps the CTA button, a Cashfree checkout link is dispatched via DM
                 </p>
               </div>
             </div>
 
-            <div className="rounded-[14px] bg-[#F5F5F7] p-3 flex flex-col gap-3">
-              <div
-                aria-label="Step 3 image placeholder"
-                className="aspect-[16/10] w-full rounded-[10px] bg-[#E5E5EA] flex items-center justify-center"
-              >
-                <span className="text-[11px] font-medium font-mono text-[#86868B]">
-                  /public/ig-step-3.png
-                </span>
-              </div>
-              <div className="px-1 pb-1 space-y-1">
+            <div className="rounded-[14px] bg-[#F5F5F7] border border-[#E5E5EA] overflow-hidden flex flex-col">
+              <GuideImageSlot
+                src="/images/guides/instagram-step-3.png"
+                alt="Step 3: Automated asset delivery after payment"
+                expectedPath="/images/guides/instagram-step-3.png"
+                dimensions="960 × 600 px"
+                flush
+              />
+              <div className="px-4 py-3.5 space-y-1">
                 <div className="flex items-center gap-1.5">
                   <HugeiconsIcon icon={FlashIcon} size={14} strokeWidth={1.75} className="text-[#6E6E73] shrink-0" />
                   <span className="text-[13px] font-semibold text-[#1D1D1F] truncate">
-                    3. Send the download automatically
+                    3. Deliver Asset Automatically
                   </span>
                 </div>
                 <p className="text-[12px] text-[#6E6E73] leading-relaxed">
-                  Once they pay (or immediately for freebies), we send their download link in chat
+                  After payment verification (or immediately for free listings), a secure download link is sent
                 </p>
               </div>
             </div>

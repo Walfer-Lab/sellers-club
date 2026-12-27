@@ -190,7 +190,7 @@ export default function OrdersClient({
           Orders
         </h1>
         <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
-          See customer orders, where they came from, and payment receipts
+          Review customer orders, sales channels, and payment receipts
         </p>
       </header>
 

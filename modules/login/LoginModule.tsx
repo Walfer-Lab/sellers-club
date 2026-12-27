@@ -459,14 +459,21 @@ export default function LoginModule({
           href="/terms"
           className="font-medium text-[#111827] hover:underline underline-offset-2"
         >
-          Terms of Use
-        </Link>{' '}
-        and{' '}
+          Terms of Service
+        </Link>
+        ,{' '}
         <Link
           href="/privacy"
           className="font-medium text-[#111827] hover:underline underline-offset-2"
         >
           Privacy Policy
+        </Link>
+        , and{' '}
+        <Link
+          href="/data-use"
+          className="font-medium text-[#111827] hover:underline underline-offset-2"
+        >
+          Data Use Policy
         </Link>
         .
       </p>

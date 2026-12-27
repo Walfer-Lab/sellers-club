@@ -1,17 +1,29 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import SettingsClient from '@/components/Settings/SettingsClient'
+import SettingsClient, { type SettingsTab } from '@/components/Settings/SettingsClient'
 import { toMaskedPayoutAccount, type MaskedPayoutAccount } from '@/lib/payouts/bankSchema'
 import { getCachedSellerContext } from '@/utils/sellerServer'
 
 export const metadata: Metadata = {
   title: 'Settings | MetricMart Sellers',
-  description: 'Manage your storefront profile, payout link, and account.',
+  description: 'Manage your storefront profile, payout link, legal policies, and account.',
 }
 
 export const dynamic = 'force-dynamic'
 
-export default async function SettingsPage() {
+const VALID_TABS = new Set<SettingsTab>(['profile', 'contact', 'payouts', 'security', 'legal'])
+
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>
+}) {
+  const params = await searchParams
+  const rawTab = typeof params.tab === 'string' ? params.tab : Array.isArray(params.tab) ? params.tab[0] : ''
+  const initialTab: SettingsTab = VALID_TABS.has(rawTab as SettingsTab)
+    ? (rawTab as SettingsTab)
+    : 'profile'
+
   const { supabase, user, profile } = await getCachedSellerContext()
   if (!user || !profile) {
     redirect('/login')
@@ -30,6 +42,8 @@ export default async function SettingsPage() {
 
   return (
     <SettingsClient
+      key={initialTab}
+      initialTab={initialTab}
       initialProfile={{
         full_name: profile.full_name,
         email: profile.email,

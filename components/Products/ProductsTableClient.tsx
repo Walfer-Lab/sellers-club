@@ -22,6 +22,7 @@ import MacModal from '@/components/UI/MacModal'
 import Select, { type SelectOption } from '@/components/UI/Select'
 import { useToast } from '@/components/UI/MacUIProvider'
 import { formatInr } from '@/lib/dashboard/analyticsData'
+import { getProductUrl } from '@/lib/seller/username'
 import {
   trackSellerButtonClick,
   trackSellerProductPublished,
@@ -146,12 +147,12 @@ export default function ProductsTableClient({
   }
 
   const handleCopyCheckoutLink = async (productId: string) => {
-    const url = `https://metricmart.in/a/${productId}`
+    const url = getProductUrl(productId)
     try {
       await navigator.clipboard.writeText(url)
-      toast.success('Buying link copied.')
+      toast.success('Product link copied.')
     } catch {
-      toast.error('Could not copy link.')
+      toast.error('Unable to copy link.')
     }
   }
 
@@ -177,7 +178,7 @@ export default function ProductsTableClient({
             Products
           </h1>
           <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
-            Add products, update prices, and share your buying links
+            Manage catalog listings, pricing, and checkout links
           </p>
         </div>
 
@@ -382,10 +383,10 @@ export default function ProductsTableClient({
                             <HugeiconsIcon icon={PencilEdit02Icon} size={14} strokeWidth={1.75} />
                           </Link>
                           <a
-                            href={`https://metricmart.in/a/${product.id}`}
+                            href={getProductUrl(product.id)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="Open store page"
+                            title="Open product page"
                             aria-label={`Preview ${product.title}`}
                             className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#1D1D1F] transition-colors"
                           >
@@ -496,7 +497,7 @@ export default function ProductsTableClient({
                       <span>Edit</span>
                     </Link>
                     <a
-                      href={`https://metricmart.in/a/${product.id}`}
+                      href={getProductUrl(product.id)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="ui-btn-secondary px-2.5"

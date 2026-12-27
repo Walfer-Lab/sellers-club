@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import type { EmailOtpType } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 import { sanitizeNextPath } from '@/utils/authRedirect'
+import { ensureSellerStoreHandle } from '@/lib/seller/usernameServer'
 
 const ALLOWED_OTP_TYPES = new Set<EmailOtpType>([
   'email',
@@ -70,15 +71,21 @@ export async function GET(request: NextRequest) {
   let redirectTarget = buildLoginErrorUrl(origin, 'invalid_request', nextPath)
 
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+    if (!error && data?.user?.id) {
+      await ensureSellerStoreHandle(data.user.id).catch(() => null)
+    }
     redirectTarget = error
       ? buildLoginErrorUrl(origin, 'oauth_failed', nextPath)
       : `${origin}${nextPath}`
   } else if (tokenHash && rawType && ALLOWED_OTP_TYPES.has(rawType)) {
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
       type: rawType,
     })
+    if (!error && data?.user?.id) {
+      await ensureSellerStoreHandle(data.user.id).catch(() => null)
+    }
     redirectTarget = error
       ? buildLoginErrorUrl(origin, 'invalid_request', nextPath)
       : `${origin}${nextPath}`

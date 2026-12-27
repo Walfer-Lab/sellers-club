@@ -137,7 +137,7 @@ export default function AnalyticsDashboardClient({
             Analytics
           </h1>
           <p className="hidden sm:block text-[13px] text-[#6E6E73] mt-1 leading-snug truncate">
-            See what you earned, what sold best, and where your buyers come from
+            Track revenue, conversion rates, and channel performance
           </p>
         </div>
 
@@ -164,7 +164,7 @@ export default function AnalyticsDashboardClient({
         <div className="ui-card p-4 min-w-0">
           <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#6E6E73]">
             <HugeiconsIcon icon={RupeeIcon} size={14} strokeWidth={1.75} className="shrink-0" />
-            <span className="truncate">Total Sales</span>
+            <span className="truncate">Gross Revenue</span>
           </div>
           <p className="text-[22px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
             {formatInr(stats.grossRevenue, 2)}
@@ -175,7 +175,7 @@ export default function AnalyticsDashboardClient({
         <div className="ui-card p-4 min-w-0">
           <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#6E6E73]">
             <HugeiconsIcon icon={Wallet01Icon} size={14} strokeWidth={1.75} className="shrink-0" />
-            <span className="truncate">Your Earnings</span>
+            <span className="truncate">Net Earnings</span>
           </div>
           <p className="text-[22px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
             {formatInr(stats.netEarnings, 2)}
@@ -197,7 +197,7 @@ export default function AnalyticsDashboardClient({
         <div className="ui-card p-4 min-w-0">
           <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#6E6E73]">
             <HugeiconsIcon icon={AnalyticsUpIcon} size={14} strokeWidth={1.75} className="shrink-0" />
-            <span className="truncate">Average Order</span>
+            <span className="truncate">Average Order Value</span>
           </div>
           <p className="text-[22px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
             {formatInr(stats.aov, 2)}
@@ -208,7 +208,7 @@ export default function AnalyticsDashboardClient({
         <div className="ui-card p-4 col-span-2 md:col-span-1 min-w-0">
           <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#6E6E73]">
             <HugeiconsIcon icon={PackageIcon} size={14} strokeWidth={1.75} className="shrink-0" />
-            <span className="truncate">Buy Rate</span>
+            <span className="truncate">Conversion Rate</span>
           </div>
           <p className="text-[22px] font-semibold tracking-[-0.025em] text-[#1D1D1F] tabular-nums mt-1.5 leading-none">
             {stats.conversionRate}%
@@ -227,7 +227,7 @@ export default function AnalyticsDashboardClient({
               {chartMetric === 'revenue' ? 'Sales Over Time' : 'Orders Over Time'}
             </h2>
             <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
-              Your daily numbers for the selected time range
+              Daily performance across the selected period
             </p>
           </div>
 
@@ -341,10 +341,10 @@ export default function AnalyticsDashboardClient({
         <section className="ui-card p-4 sm:p-5 space-y-3.5 min-w-0">
           <div>
             <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
-              Where Sales Came From
+              Revenue by Channel
             </h2>
             <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
-              Compare your online store and Instagram chat sales
+              Compare storefront and Instagram DM sales
             </p>
           </div>
 
@@ -379,10 +379,10 @@ export default function AnalyticsDashboardClient({
           <section className="ui-card p-4 sm:p-5 space-y-3.5 min-w-0">
             <div>
               <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
-                Instagram Chat Flow
+                Instagram Conversion Funnel
               </h2>
               <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
-                How many comments turned into paid orders
+                Progression from reel comment to completed order
               </p>
             </div>
 
@@ -413,10 +413,10 @@ export default function AnalyticsDashboardClient({
       <section className="space-y-3 min-w-0">
         <div>
           <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#1D1D1F] truncate">
-            Best-Selling Products
+            Top-Performing Products
           </h2>
           <p className="hidden sm:block text-[12.5px] text-[#6E6E73] mt-1 leading-snug">
-            Products ranked by sales in this time range
+            Products ranked by revenue in the selected period
           </p>
         </div>
 
