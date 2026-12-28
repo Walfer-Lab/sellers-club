@@ -82,6 +82,27 @@ export default function LoginModule({
     busyRef.current = true
     setLoadingAction('otp')
     try {
+      // TEMP: META_REVIEW_BYPASS — safe to delete after Meta App Review
+      const bypassRes = await fetch('/api/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: addr }),
+      }).catch(() => null)
+      if (bypassRes?.ok) {
+        const bypassData = (await bypassRes.json().catch(() => null)) as {
+          handled?: boolean
+        } | null
+        if (bypassData?.handled === true) {
+          setEmail(addr)
+          setOtp(Array(OTP_LENGTH).fill(''))
+          setVerifyAttempts(0)
+          setStep('otp')
+          setCooldown(RESEND_COOLDOWN_SEC)
+          window.setTimeout(() => inputRefs.current[0]?.focus(), 50)
+          return
+        }
+      }
+
       const { error } = await supabase.auth.signInWithOtp({
         email: addr,
         options: {
@@ -157,6 +178,38 @@ export default function LoginModule({
     busyRef.current = true
     setLoadingAction('verify')
     try {
+      // TEMP: META_REVIEW_BYPASS — safe to delete after Meta App Review
+      const bypassRes = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: code,
+        }),
+      }).catch(() => null)
+      if (bypassRes) {
+        const bypassData = (await bypassRes.json().catch(() => null)) as {
+          ok?: boolean
+          handled?: boolean
+          error?: string
+        } | null
+        if (bypassData?.handled === true) {
+          if (bypassRes.ok && bypassData.ok === true) {
+            trackSellerLogin('email_otp')
+            window.location.assign(safeNextPath)
+            return
+          }
+          setVerifyAttempts((prev) => prev + 1)
+          setErrorMsg(
+            bypassData.error ||
+              'That code is incorrect or has expired. Please try again.'
+          )
+          setOtp(Array(OTP_LENGTH).fill(''))
+          inputRefs.current[0]?.focus()
+          return
+        }
+      }
+
       const { error } = await supabase.auth.verifyOtp({
         email: email.trim().toLowerCase(),
         token: code,
